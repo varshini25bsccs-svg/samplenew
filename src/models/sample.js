@@ -40,6 +40,9 @@ export const ALLOWED_STAGE_TRANSITIONS = {
   [SAMPLE_STAGES.REPORT_DELIVERED]: [],
 };
 
+export const DEFAULT_LAB_ID = 'LAB-CENTRAL-01';
+export const DEFAULT_LAB_NAME = 'LabLink Central Diagnostics';
+
 export const AUTHORIZED_STAGE_ROLES = [
   'lab technician',
   'pathologist',
@@ -169,17 +172,27 @@ export function createSample({
   expectedCompletionTime,
   sampleStatus = SAMPLE_STATUSES.REGISTERED,
   notes = '',
+  laboratoryId = DEFAULT_LAB_ID,
+  laboratoryName = DEFAULT_LAB_NAME,
+  createdByStaffId = 'system-demo',
+  createdByStaffName = 'LabLink System',
+  createdByStaffEmail = '',
   stageHistory,
   createdDate = new Date().toISOString(),
 }) {
   const history =
     Array.isArray(stageHistory) && stageHistory.length > 0
       ? stageHistory
-      : buildInitialStageHistory(currentStage, {
-          createdDate,
-          collectionDate,
-          receivedDate,
-        });
+      : buildInitialStageHistory(
+          currentStage,
+          {
+            createdDate,
+            collectionDate,
+            receivedDate,
+          },
+          createdByStaffName,
+          createdByStaffId === 'system-demo' ? 'Automated Entry' : 'Staff'
+        );
 
   return {
     sampleId,
@@ -193,6 +206,11 @@ export function createSample({
     expectedCompletionTime,
     sampleStatus,
     notes,
+    laboratoryId,
+    laboratoryName,
+    createdByStaffId,
+    createdByStaffName,
+    createdByStaffEmail,
     stageHistory: history,
     createdDate,
   };

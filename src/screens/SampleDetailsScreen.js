@@ -468,6 +468,18 @@ export default function SampleDetailsScreen({ route }) {
             label="Created Date"
             value={formatDateTime(sample.createdDate)}
           />
+          <DetailRow
+            label="Laboratory"
+            value={
+              sample.laboratoryName
+                ? `${sample.laboratoryName} (${sample.laboratoryId || 'LAB'})`
+                : sample.laboratoryId || '—'
+            }
+          />
+          <DetailRow
+            label="Registered By"
+            value={sample.createdByStaffName || 'LabLink System'}
+          />
           {sample.notes ? (
             <View style={styles.notesBlock}>
               <Text style={styles.detailLabel}>Additional Notes</Text>

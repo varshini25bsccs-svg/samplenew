@@ -2,6 +2,7 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useRef,
   useState,
@@ -9,13 +10,20 @@ import React, {
 import {
   canTransitionStage,
   createSample,
+  DEFAULT_LAB_ID,
+  DEFAULT_LAB_NAME,
   getNextAllowedStages,
   getStatusForStage,
   isAuthorizedToUpdateStage,
   SAMPLE_PRIORITIES,
   SAMPLE_STAGES,
 } from '../models/sample';
+import {
+  loadAllSamples,
+  saveAllSamples,
+} from '../services/sampleStorage';
 import { SAMPLE_DATA } from '../utils/sampleData';
+import { useAuth } from './AuthContext';
 
 const PRIORITY_TURNAROUND_HOURS = {
   [SAMPLE_PRIORITIES.STAT]: 2,
@@ -69,18 +77,76 @@ export function generateUniqueBarcode(existingSamples = []) {
 const SampleContext = createContext(null);
 
 export function SampleProvider({ children }) {
-  const [samples, setSamples] = useState(SAMPLE_DATA);
-  const samplesRef = useRef(samples);
-  samplesRef.current = samples;
+  const { user } = useAuth();
+  const [allSamples, setAllSamples] = useState([]);
+  const [isLoadingSamples, setIsLoadingSamples] = useState(true);
+
+  const samplesRef = useRef([]);
+  samplesRef.current = allSamples;
+
+  const persistSamples = useCallback((nextSamples) => {
+    samplesRef.current = nextSamples;
+    setAllSamples(nextSamples);
+    // Persist asynchronously in AsyncStorage so records survive app restarts.
+    saveAllSamples(nextSamples).catch(() => {});
+  }, []);
+
+  const refreshSamples = useCallback(async () => {
+    try {
+      const stored = await loadAllSamples();
+      if (stored === null) {
+        // Seed initial demonstration samples once on first launch.
+        await saveAllSamples(SAMPLE_DATA);
+        samplesRef.current = SAMPLE_DATA;
+        setAllSamples(SAMPLE_DATA);
+        return SAMPLE_DATA;
+      }
+
+      samplesRef.current = stored;
+      setAllSamples(stored);
+      return stored;
+    } catch {
+      samplesRef.current = SAMPLE_DATA;
+      setAllSamples(SAMPLE_DATA);
+      return SAMPLE_DATA;
+    } finally {
+      setIsLoadingSamples(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    refreshSamples();
+  }, [refreshSamples]);
+
+  // Scope visible samples to the signed-in staff member's laboratory.
+  const activeLabId = user?.laboratoryId || DEFAULT_LAB_ID;
+  const activeLabName = user?.laboratoryName || DEFAULT_LAB_NAME;
+
+  const samples = useMemo(() => {
+    return allSamples.filter(
+      (sample) => !sample.laboratoryId || sample.laboratoryId === activeLabId
+    );
+  }, [allSamples, activeLabId]);
+
+  const mySamples = useMemo(() => {
+    if (!user?.id) {
+      return [];
+    }
+    return samples.filter((sample) => sample.createdByStaffId === user.id);
+  }, [samples, user?.id]);
 
   const addSample = useCallback(
-    ({
-      patientReference,
-      testType,
-      collectionDate,
-      priority = SAMPLE_PRIORITIES.ROUTINE,
-      notes = '',
-    }) => {
+    (
+      {
+        patientReference,
+        testType,
+        collectionDate,
+        priority = SAMPLE_PRIORITIES.ROUTINE,
+        notes = '',
+      },
+      staffOverride
+    ) => {
+      const activeStaff = staffOverride || user;
       const currentSamples = samplesRef.current;
       const now = new Date();
       const sampleId = generateUniqueSampleId(currentSamples);
@@ -91,6 +157,14 @@ export function SampleProvider({ children }) {
       const expectedCompletion = new Date(
         now.getTime() + turnaroundHours * 60 * 60 * 1000
       );
+
+      const labId = activeStaff?.laboratoryId || activeLabId;
+      const labName = activeStaff?.laboratoryName || activeLabName;
+      const staffId = activeStaff?.id || 'system-demo';
+      const staffName =
+        activeStaff?.name || activeStaff?.email || 'LabLink Staff';
+      const staffEmail = activeStaff?.email || '';
+      const staffRole = activeStaff?.role || 'Laboratory Staff';
 
       const createdRecord = createSample({
         sampleId,
@@ -104,16 +178,131 @@ export function SampleProvider({ children }) {
         expectedCompletionTime: expectedCompletion.toISOString(),
         sampleStatus: SAMPLE_STAGES.REGISTERED,
         notes: String(notes || '').trim(),
+        laboratoryId: labId,
+        laboratoryName: labName,
+        createdByStaffId: staffId,
+        createdByStaffName: staffName,
+        createdByStaffEmail: staffEmail,
+        stageHistory: [
+          {
+            stage: SAMPLE_STAGES.REGISTERED,
+            previousStage: null,
+            timestamp: now.toISOString(),
+            staffName,
+            staffRole,
+            note: 'Sample registered in LabLink.',
+          },
+        ],
         createdDate: now.toISOString(),
       });
 
-      const nextSamples = [createdRecord, ...currentSamples];
-      samplesRef.current = nextSamples;
-      setSamples(nextSamples);
-
+      persistSamples([createdRecord, ...currentSamples]);
       return createdRecord;
     },
-    []
+    [user, activeLabId, activeLabName, persistSamples]
+  );
+
+  const updateSample = useCallback(
+    (sampleId, updates = {}) => {
+      const currentSamples = samplesRef.current;
+      const targetIndex = currentSamples.findIndex(
+        (s) => s.sampleId === sampleId
+      );
+
+      if (targetIndex === -1) {
+        return { success: false, error: 'Sample Not Found' };
+      }
+
+      const currentSample = currentSamples[targetIndex];
+      const updatedSample = {
+        ...currentSample,
+        ...updates,
+        sampleId: currentSample.sampleId,
+        laboratoryId: currentSample.laboratoryId || activeLabId,
+        createdByStaffId: currentSample.createdByStaffId,
+      };
+
+      const nextSamples = currentSamples.map((item, idx) =>
+        idx === targetIndex ? updatedSample : item
+      );
+      persistSamples(nextSamples);
+
+      return { success: true, sample: updatedSample };
+    },
+    [activeLabId, persistSamples]
+  );
+
+  const updateSampleStage = useCallback(
+    (sampleId, nextStage, staffUser, note = '') => {
+      const activeStaff = staffUser || user;
+      const currentSamples = samplesRef.current;
+      const targetIndex = currentSamples.findIndex(
+        (s) => s.sampleId === sampleId
+      );
+
+      if (targetIndex === -1) {
+        return { success: false, error: 'Sample Not Found' };
+      }
+
+      if (!isAuthorizedToUpdateStage(activeStaff)) {
+        return {
+          success: false,
+          error: 'You are not authorised to update sample processing stages.',
+        };
+      }
+
+      const currentSample = currentSamples[targetIndex];
+      const currentStage = currentSample.currentStage;
+
+      if (!canTransitionStage(currentStage, nextStage)) {
+        const allowed = getNextAllowedStages(currentStage);
+        if (allowed.length === 0) {
+          return {
+            success: false,
+            error: `Sample is already at the final stage (${currentStage}).`,
+          };
+        }
+
+        return {
+          success: false,
+          error: `Invalid transition from "${currentStage}" to "${nextStage}". Next allowed stage: "${allowed[0]}".`,
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const historyEntry = {
+        stage: nextStage,
+        previousStage: currentStage,
+        timestamp: nowIso,
+        staffName:
+          activeStaff?.name || activeStaff?.email || 'Laboratory Staff',
+        staffRole: activeStaff?.role || 'Laboratory Staff',
+        note: String(note || '').trim(),
+      };
+
+      const existingHistory = Array.isArray(currentSample.stageHistory)
+        ? currentSample.stageHistory
+        : [];
+
+      const updatedSample = {
+        ...currentSample,
+        currentStage: nextStage,
+        sampleStatus: getStatusForStage(nextStage),
+        receivedDate:
+          nextStage === SAMPLE_STAGES.RECEIVED
+            ? nowIso
+            : currentSample.receivedDate,
+        stageHistory: [...existingHistory, historyEntry],
+      };
+
+      const nextSamples = currentSamples.map((item, idx) =>
+        idx === targetIndex ? updatedSample : item
+      );
+      persistSamples(nextSamples);
+
+      return { success: true, sample: updatedSample, entry: historyEntry };
+    },
+    [user, persistSamples]
   );
 
   const getSampleById = useCallback(
@@ -139,82 +328,57 @@ export function SampleProvider({ children }) {
     [samples]
   );
 
-  const updateSampleStage = useCallback((sampleId, nextStage, staffUser, note = '') => {
-    const currentSamples = samplesRef.current;
-    const targetIndex = currentSamples.findIndex((s) => s.sampleId === sampleId);
-
-    if (targetIndex === -1) {
-      return { success: false, error: 'Sample Not Found' };
-    }
-
-    if (!isAuthorizedToUpdateStage(staffUser)) {
-      return {
-        success: false,
-        error: 'You are not authorised to update sample processing stages.',
-      };
-    }
-
-    const currentSample = currentSamples[targetIndex];
-    const currentStage = currentSample.currentStage;
-
-    if (!canTransitionStage(currentStage, nextStage)) {
-      const allowed = getNextAllowedStages(currentStage);
-      if (allowed.length === 0) {
-        return {
-          success: false,
-          error: `Sample is already at the final stage (${currentStage}).`,
-        };
+  const searchSamples = useCallback(
+    (query = '') => {
+      const normalized = String(query || '').trim().toLowerCase();
+      if (!normalized) {
+        return samples;
       }
 
-      return {
-        success: false,
-        error: `Invalid transition from "${currentStage}" to "${nextStage}". Next allowed stage: "${allowed[0]}".`,
-      };
-    }
+      return samples.filter((s) => {
+        const sampleId = String(s.sampleId || '').toLowerCase();
+        const barcodeNumber = String(s.barcodeNumber || '').toLowerCase();
+        const patientReference = String(s.patientReference || '').toLowerCase();
+        const testType = String(s.testType || '').toLowerCase();
 
-    const nowIso = new Date().toISOString();
-    const historyEntry = {
-      stage: nextStage,
-      previousStage: currentStage,
-      timestamp: nowIso,
-      staffName: staffUser?.name || staffUser?.email || 'Laboratory Staff',
-      staffRole: staffUser?.role || 'Laboratory Staff',
-      note: String(note || '').trim(),
-    };
-
-    const existingHistory = Array.isArray(currentSample.stageHistory)
-      ? currentSample.stageHistory
-      : [];
-
-    const updatedSample = {
-      ...currentSample,
-      currentStage: nextStage,
-      sampleStatus: getStatusForStage(nextStage),
-      receivedDate:
-        nextStage === SAMPLE_STAGES.RECEIVED
-          ? nowIso
-          : currentSample.receivedDate,
-      stageHistory: [...existingHistory, historyEntry],
-    };
-
-    const nextSamples = currentSamples.map((item, idx) =>
-      idx === targetIndex ? updatedSample : item
-    );
-    samplesRef.current = nextSamples;
-    setSamples(nextSamples);
-
-    return { success: true, sample: updatedSample, entry: historyEntry };
-  }, []);
+        return (
+          sampleId.includes(normalized) ||
+          barcodeNumber.includes(normalized) ||
+          patientReference.includes(normalized) ||
+          testType.includes(normalized)
+        );
+      });
+    },
+    [samples]
+  );
 
   const value = useMemo(
     () => ({
       samples,
+      allSamples,
+      mySamples,
+      isLoadingSamples,
       addSample,
+      updateSample,
       updateSampleStage,
       getSampleById,
       getSampleByBarcodeOrId,
+      searchSamples,
+      refreshSamples,
     }),
-    [samples, addSample, updateSampleStage, getSampleById, getSampleByBarcodeOrId]
+    [
+      samples,
+      allSamples,
+      mySamples,
+      isLoadingSamples,
+      addSample,
+      updateSample,
+      updateSampleStage,
+      getSampleById,
+      getSampleByBarcodeOrId,
+      searchSamples,
+      refreshSamples,
+    ]
   );
 
   return (

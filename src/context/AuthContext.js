@@ -9,6 +9,10 @@ import React, {
 import * as Crypto from 'expo-crypto';
 import * as SecureStore from 'expo-secure-store';
 import {
+  DEFAULT_LAB_ID,
+  DEFAULT_LAB_NAME,
+} from '../models/sample';
+import {
   validateLoginForm,
   validateRegistrationForm,
 } from '../utils/validation';
@@ -109,6 +113,8 @@ function sanitizeUser(account) {
     name: account.name,
     email: account.email,
     role: account.role,
+    laboratoryId: account.laboratoryId || DEFAULT_LAB_ID,
+    laboratoryName: account.laboratoryName || DEFAULT_LAB_NAME,
     createdAt: account.createdAt,
   };
 }
@@ -226,6 +232,8 @@ export function AuthProvider({ children }) {
         name: String(payload.staffName).trim(),
         email: normalizedEmail,
         role: String(payload.staffRole).trim(),
+        laboratoryId: payload.laboratoryId || DEFAULT_LAB_ID,
+        laboratoryName: payload.laboratoryName || DEFAULT_LAB_NAME,
         salt,
         passwordHash,
         createdAt: new Date().toISOString(),
