@@ -7,7 +7,7 @@ import { colors } from '../theme/theme';
 
 const Stack = createNativeStackNavigator();
 
-export default function AuthStack({ onAuthSuccess }) {
+export default function AuthStack() {
   return (
     <Stack.Navigator
       initialRouteName="Welcome"
@@ -31,15 +31,6 @@ export default function AuthStack({ onAuthSuccess }) {
           <LoginScreen
             onBackPress={() => navigation.goBack()}
             onRegisterPress={() => navigation.navigate('Register')}
-            onLoginPress={({ email }) => {
-              if (onAuthSuccess) {
-                onAuthSuccess({
-                  name: email.split('@')[0],
-                  email,
-                  role: 'Lab Technician',
-                });
-              }
-            }}
           />
         )}
       </Stack.Screen>
@@ -48,15 +39,6 @@ export default function AuthStack({ onAuthSuccess }) {
         {({ navigation }) => (
           <RegisterScreen
             onBackToLoginPress={() => navigation.navigate('Login')}
-            onRegisterPress={({ staffName, email, staffRole }) => {
-              if (onAuthSuccess) {
-                onAuthSuccess({
-                  name: staffName,
-                  email,
-                  role: staffRole,
-                });
-              }
-            }}
           />
         )}
       </Stack.Screen>

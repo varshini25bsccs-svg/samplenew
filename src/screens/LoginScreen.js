@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import AppButton from '../components/AppButton';
 import AppTextInput from '../components/AppTextInput';
+import { useAuth } from '../context/AuthContext';
 import theme, {
   borderRadius,
   borders,
@@ -32,9 +33,13 @@ export default function LoginScreen({
   onRegisterPress,
   onBackPress,
 }) {
+  const { login } = useAuth();
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [touched, setTouched] = useState({});
+  const [authError, setAuthError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const passwordInputRef = useRef(null);
 
@@ -47,17 +52,31 @@ export default function LoginScreen({
     setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
     setTouched({ email: true, password: true });
+    setAuthError('');
 
-    if (!isValid) {
+    if (!isValid || isSubmitting) {
       return;
     }
 
     Keyboard.dismiss();
+    setIsSubmitting(true);
 
-    if (onLoginPress) {
-      onLoginPress({ email: email.trim(), password });
+    try {
+      const credentials = { email: email.trim(), password };
+      const result = await login(credentials);
+
+      if (!result.success) {
+        setAuthError(result.error || 'Invalid login details');
+        return;
+      }
+
+      if (onLoginPress) {
+        onLoginPress(result.user);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -108,12 +127,22 @@ export default function LoginScreen({
 
               {/* Login Form Card */}
               <View style={[theme.commonStyles.card, styles.formCard]}>
+                {authError ? (
+                  <View style={styles.errorBanner} accessibilityRole="alert">
+                    <View style={styles.errorDot} />
+                    <Text style={styles.errorText}>{authError}</Text>
+                  </View>
+                ) : null}
+
                 <AppTextInput
                   label="Email"
                   value={email}
                   onChangeText={(value) => {
                     setEmail(value);
                     markTouched('email');
+                    if (authError) {
+                      setAuthError('');
+                    }
                   }}
                   onBlur={() => markTouched('email')}
                   placeholder="name@laboratory.org"
@@ -136,6 +165,9 @@ export default function LoginScreen({
                   onChangeText={(value) => {
                     setPassword(value);
                     markTouched('password');
+                    if (authError) {
+                      setAuthError('');
+                    }
                   }}
                   onBlur={() => markTouched('password')}
                   placeholder="Enter your password"
@@ -156,6 +188,7 @@ export default function LoginScreen({
                   title="Login"
                   onPress={handleLogin}
                   disabled={!isValid}
+                  loading={isSubmitting}
                   style={styles.loginButton}
                 />
               </View>
@@ -278,6 +311,30 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     borderRadius: borderRadius.xl,
     ...shadows.md,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    marginBottom: spacing.base,
+  },
+  errorDot: {
+    width: 7,
+    height: 7,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.danger,
+    marginRight: spacing.sm,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    color: colors.danger,
   },
   loginButton: {
     marginTop: spacing.sm,

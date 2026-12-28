@@ -14,6 +14,7 @@ import {
 } from 'react-native';
 import AppButton from '../components/AppButton';
 import AppTextInput from '../components/AppTextInput';
+import { useAuth } from '../context/AuthContext';
 import theme, {
   borderRadius,
   borders,
@@ -42,12 +43,16 @@ export default function RegisterScreen({
   onRegisterPress,
   onBackToLoginPress,
 }) {
+  const { register } = useAuth();
+
   const [staffName, setStaffName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [staffRole, setStaffRole] = useState('');
   const [touched, setTouched] = useState({});
+  const [authError, setAuthError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
@@ -70,7 +75,7 @@ export default function RegisterScreen({
     setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
-  const handleRegister = () => {
+  const handleRegister = async () => {
     setTouched({
       staffName: true,
       email: true,
@@ -78,21 +83,35 @@ export default function RegisterScreen({
       confirmPassword: true,
       staffRole: true,
     });
+    setAuthError('');
 
-    if (!isValid) {
+    if (!isValid || isSubmitting) {
       return;
     }
 
     Keyboard.dismiss();
+    setIsSubmitting(true);
 
-    if (onRegisterPress) {
-      onRegisterPress({
+    try {
+      const payload = {
         staffName: staffName.trim(),
         email: email.trim(),
         password,
         confirmPassword,
         staffRole: staffRole.trim(),
-      });
+      };
+      const result = await register(payload);
+
+      if (!result.success) {
+        setAuthError(result.error || 'Unable to register account.');
+        return;
+      }
+
+      if (onRegisterPress) {
+        onRegisterPress(result.user);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -130,12 +149,22 @@ export default function RegisterScreen({
 
               {/* Registration Form Card */}
               <View style={[theme.commonStyles.card, styles.formCard]}>
+                {authError ? (
+                  <View style={styles.errorBanner} accessibilityRole="alert">
+                    <View style={styles.errorDot} />
+                    <Text style={styles.errorText}>{authError}</Text>
+                  </View>
+                ) : null}
+
                 <AppTextInput
                   label="Staff Name"
                   value={staffName}
                   onChangeText={(value) => {
                     setStaffName(value);
                     markTouched('staffName');
+                    if (authError) {
+                      setAuthError('');
+                    }
                   }}
                   onBlur={() => markTouched('staffName')}
                   placeholder="Dr. Sarah Jenkins"
@@ -155,6 +184,9 @@ export default function RegisterScreen({
                   onChangeText={(value) => {
                     setEmail(value);
                     markTouched('email');
+                    if (authError) {
+                      setAuthError('');
+                    }
                   }}
                   onBlur={() => markTouched('email')}
                   placeholder="name@laboratory.org"
@@ -270,6 +302,7 @@ export default function RegisterScreen({
                   onPress={handleRegister}
                   variant="primary"
                   disabled={!isValid}
+                  loading={isSubmitting}
                   style={styles.registerButton}
                 />
 
@@ -373,6 +406,30 @@ const styles = StyleSheet.create({
     padding: spacing.xl,
     borderRadius: borderRadius.xl,
     ...shadows.md,
+  },
+  errorBanner: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm + 2,
+    marginBottom: spacing.base,
+  },
+  errorDot: {
+    width: 7,
+    height: 7,
+    borderRadius: borderRadius.full,
+    backgroundColor: colors.danger,
+    marginRight: spacing.sm,
+  },
+  errorText: {
+    flex: 1,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    color: colors.danger,
   },
   roleInputContainer: {
     marginBottom: spacing.sm,
