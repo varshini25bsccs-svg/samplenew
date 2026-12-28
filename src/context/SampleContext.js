@@ -117,13 +117,32 @@ export function SampleProvider({ children }) {
     [samples]
   );
 
+  const getSampleByBarcodeOrId = useCallback(
+    (rawCode) => {
+      const normalized = String(rawCode || '').trim().toLowerCase();
+      if (!normalized) {
+        return null;
+      }
+
+      return (
+        samples.find(
+          (s) =>
+            String(s.barcodeNumber || '').trim().toLowerCase() === normalized ||
+            String(s.sampleId || '').trim().toLowerCase() === normalized
+        ) || null
+      );
+    },
+    [samples]
+  );
+
   const value = useMemo(
     () => ({
       samples,
       addSample,
       getSampleById,
+      getSampleByBarcodeOrId,
     }),
-    [samples, addSample, getSampleById]
+    [samples, addSample, getSampleById, getSampleByBarcodeOrId]
   );
 
   return (

@@ -148,45 +148,64 @@ export default function SamplesScreen({
       {/* Search & Filter Controls (pinned outside FlatList to preserve input focus) */}
       <View style={styles.controlsSection}>
         <View style={styles.controlsInner}>
-          {/* Search Bar */}
-          <View
-            style={[
-              styles.searchBar,
-              isSearchFocused && styles.searchBarFocused,
-            ]}
-          >
-            <View style={styles.searchIcon}>
-              <View style={styles.searchIconCircle} />
-              <View style={styles.searchIconHandle} />
+          {/* Search Bar + Scan Button */}
+          <View style={styles.searchRow}>
+            <View
+              style={[
+                styles.searchBar,
+                isSearchFocused && styles.searchBarFocused,
+              ]}
+            >
+              <View style={styles.searchIcon}>
+                <View style={styles.searchIconCircle} />
+                <View style={styles.searchIconHandle} />
+              </View>
+
+              <TextInput
+                style={styles.searchInput}
+                value={searchQuery}
+                onChangeText={setSearchQuery}
+                onFocus={() => setIsSearchFocused(true)}
+                onBlur={() => setIsSearchFocused(false)}
+                placeholder="Search Sample ID, Barcode, or Patient Ref"
+                placeholderTextColor={colors.placeholder}
+                autoCapitalize="none"
+                autoCorrect={false}
+                returnKeyType="search"
+                clearButtonMode="never"
+                accessibilityLabel="Search samples by Sample ID, Barcode Number, or Patient Reference"
+              />
+
+              {hasQuery ? (
+                <TouchableOpacity
+                  style={styles.clearButton}
+                  onPress={() => setSearchQuery('')}
+                  activeOpacity={0.7}
+                  accessibilityRole="button"
+                  accessibilityLabel="Clear search"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Text style={styles.clearButtonText}>×</Text>
+                </TouchableOpacity>
+              ) : null}
             </View>
 
-            <TextInput
-              style={styles.searchInput}
-              value={searchQuery}
-              onChangeText={setSearchQuery}
-              onFocus={() => setIsSearchFocused(true)}
-              onBlur={() => setIsSearchFocused(false)}
-              placeholder="Search Sample ID, Barcode, or Patient Ref"
-              placeholderTextColor={colors.placeholder}
-              autoCapitalize="none"
-              autoCorrect={false}
-              returnKeyType="search"
-              clearButtonMode="never"
-              accessibilityLabel="Search samples by Sample ID, Barcode Number, or Patient Reference"
-            />
-
-            {hasQuery ? (
-              <TouchableOpacity
-                style={styles.clearButton}
-                onPress={() => setSearchQuery('')}
-                activeOpacity={0.7}
-                accessibilityRole="button"
-                accessibilityLabel="Clear search"
-                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-              >
-                <Text style={styles.clearButtonText}>×</Text>
-              </TouchableOpacity>
-            ) : null}
+            <TouchableOpacity
+              style={styles.scanButton}
+              onPress={() => navigation?.navigate('BarcodeScanner')}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Scan barcode"
+            >
+              <View style={styles.scanMiniBars}>
+                <View style={[styles.miniBar, { width: 2 }]} />
+                <View style={[styles.miniBar, { width: 1 }]} />
+                <View style={[styles.miniBar, { width: 3 }]} />
+                <View style={[styles.miniBar, { width: 1 }]} />
+                <View style={[styles.miniBar, { width: 2, marginRight: 0 }]} />
+              </View>
+              <Text style={styles.scanButtonText}>Scan</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Status Filter Chips */}
@@ -318,7 +337,7 @@ export default function SamplesScreen({
         renderItem={({ item }) => (
           <SampleCard
             sample={item}
-            onPress={onSamplePress ? handleSamplePress : undefined}
+            onPress={handleSamplePress}
           />
         )}
         ListEmptyComponent={
@@ -377,7 +396,13 @@ const styles = StyleSheet.create({
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
   },
+  searchRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: spacing.sm + 2,
+  },
   searchBar: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     height: layout.inputHeight - 2,
@@ -386,7 +411,35 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: borderRadius.md,
     paddingHorizontal: spacing.md,
-    marginBottom: spacing.sm + 2,
+  },
+  scanButton: {
+    height: layout.inputHeight - 2,
+    backgroundColor: colors.secondarySoft,
+    borderColor: colors.secondaryBorder,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginLeft: spacing.sm,
+  },
+  scanMiniBars: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 12,
+    marginBottom: 2,
+  },
+  miniBar: {
+    height: 12,
+    backgroundColor: colors.secondaryDark,
+    marginRight: 2,
+    borderRadius: 0.5,
+  },
+  scanButtonText: {
+    fontSize: fontSizes.xxs,
+    fontWeight: fontWeights.bold,
+    color: colors.secondaryDark,
+    letterSpacing: 0.4,
   },
   searchBarFocused: {
     backgroundColor: colors.surface,

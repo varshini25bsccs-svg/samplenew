@@ -12,7 +12,13 @@
       "edgeToEdgeEnabled": true
     },
     "plugins": [
-      "expo-secure-store"
+      "expo-secure-store",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow LabLink to use the camera to scan diagnostic sample barcodes."
+        }
+      ]
     ]
   }
 }

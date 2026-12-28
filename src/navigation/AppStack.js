@@ -1,7 +1,9 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import AddSampleScreen from '../screens/AddSampleScreen';
+import BarcodeScannerScreen from '../screens/BarcodeScannerScreen';
 import DashboardScreen from '../screens/DashboardScreen';
+import SampleDetailsScreen from '../screens/SampleDetailsScreen';
 import SamplesListScreen from '../screens/SamplesListScreen';
 import SamplesScreen from '../screens/SamplesScreen';
 import { colors, fontSizes, fontWeights } from '../theme/theme';
@@ -53,6 +55,20 @@ export default function AppStack({ user, onLogout }) {
         name="AddSample"
         component={AddSampleScreen}
         options={{ title: 'Register New Sample' }}
+      />
+
+      <Stack.Screen
+        name="SampleDetails"
+        component={SampleDetailsScreen}
+        options={({ route }) => ({
+          title: route.params?.sampleId || 'Sample Details',
+        })}
+      />
+
+      <Stack.Screen
+        name="BarcodeScanner"
+        component={BarcodeScannerScreen}
+        options={{ title: 'Scan Barcode' }}
       />
 
       <Stack.Screen

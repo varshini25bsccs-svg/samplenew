@@ -323,12 +323,34 @@ export default function DashboardScreen({ navigation, user, onLogout }) {
         <View style={styles.quickListCard}>
           <TouchableOpacity
             style={styles.quickRow}
-            onPress={() =>
-              handleOpenSection('processing', 'Samples In Progress')
-            }
+            onPress={() => navigation?.navigate('BarcodeScanner')}
             activeOpacity={0.75}
             accessibilityRole="button"
-            accessibilityLabel="Open Samples In Progress"
+            accessibilityLabel="Scan Sample Barcode"
+          >
+            <View
+              style={[
+                styles.quickDot,
+                { backgroundColor: colors.primary },
+              ]}
+            />
+            <View style={styles.quickTextBlock}>
+              <Text style={styles.quickTitle}>Scan Sample Barcode</Text>
+              <Text style={styles.quickSubtitle}>
+                Use camera or manual Sample ID lookup
+              </Text>
+            </View>
+            <Text style={styles.quickChevron}>›</Text>
+          </TouchableOpacity>
+
+          <View style={styles.quickDivider} />
+
+          <TouchableOpacity
+            style={styles.quickRow}
+            onPress={() => navigation?.navigate('Samples')}
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Open Registered Samples"
           >
             <View
               style={[
@@ -337,9 +359,9 @@ export default function DashboardScreen({ navigation, user, onLogout }) {
               ]}
             />
             <View style={styles.quickTextBlock}>
-              <Text style={styles.quickTitle}>Active Lab Queue</Text>
+              <Text style={styles.quickTitle}>All Registered Samples</Text>
               <Text style={styles.quickSubtitle}>
-                {counts.inProgress} specimens currently in testing
+                Search, filter, or add new specimens
               </Text>
             </View>
             <Text style={styles.quickChevron}>›</Text>
