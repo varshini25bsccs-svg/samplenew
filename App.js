@@ -1,6 +1,11 @@
 import React from 'react';
-import WelcomeScreen from './src/screens/WelcomeScreen';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import RootNavigator from './src/navigation/RootNavigator';
 
 export default function App() {
-  return <WelcomeScreen />;
+  return (
+    <SafeAreaProvider>
+      <RootNavigator />
+    </SafeAreaProvider>
+  );
 }

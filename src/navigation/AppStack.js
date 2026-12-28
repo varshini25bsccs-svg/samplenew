@@ -1,0 +1,42 @@
+import React from 'react';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import DashboardScreen from '../screens/DashboardScreen';
+import { colors, fontSizes, fontWeights } from '../theme/theme';
+
+const Stack = createNativeStackNavigator();
+
+export default function AppStack({ user, onLogout }) {
+  return (
+    <Stack.Navigator
+      initialRouteName="Dashboard"
+      screenOptions={{
+        headerStyle: {
+          backgroundColor: colors.card,
+        },
+        headerTintColor: colors.primary,
+        headerTitleStyle: {
+          color: colors.text,
+          fontSize: fontSizes.lg,
+          fontWeight: fontWeights.semibold,
+        },
+        headerShadowVisible: true,
+        contentStyle: {
+          backgroundColor: colors.background,
+        },
+      }}
+    >
+      <Stack.Screen
+        name="Dashboard"
+        options={{ title: 'LabLink Dashboard' }}
+      >
+        {(props) => (
+          <DashboardScreen
+            {...props}
+            user={user}
+            onLogout={onLogout}
+          />
+        )}
+      </Stack.Screen>
+    </Stack.Navigator>
+  );
+}
