@@ -7,7 +7,11 @@ import React, {
   useState,
 } from 'react';
 import {
+  canTransitionStage,
   createSample,
+  getNextAllowedStages,
+  getStatusForStage,
+  isAuthorizedToUpdateStage,
   SAMPLE_PRIORITIES,
   SAMPLE_STAGES,
 } from '../models/sample';
@@ -95,10 +99,10 @@ export function SampleProvider({ children }) {
         testType: String(testType).trim(),
         collectionDate: String(collectionDate).trim(),
         receivedDate: now.toISOString(),
-        currentStage: SAMPLE_STAGES.RECEIVED,
+        currentStage: SAMPLE_STAGES.REGISTERED,
         priority,
         expectedCompletionTime: expectedCompletion.toISOString(),
-        sampleStatus: 'Registered',
+        sampleStatus: SAMPLE_STAGES.REGISTERED,
         notes: String(notes || '').trim(),
         createdDate: now.toISOString(),
       });
@@ -135,14 +139,82 @@ export function SampleProvider({ children }) {
     [samples]
   );
 
+  const updateSampleStage = useCallback((sampleId, nextStage, staffUser, note = '') => {
+    const currentSamples = samplesRef.current;
+    const targetIndex = currentSamples.findIndex((s) => s.sampleId === sampleId);
+
+    if (targetIndex === -1) {
+      return { success: false, error: 'Sample Not Found' };
+    }
+
+    if (!isAuthorizedToUpdateStage(staffUser)) {
+      return {
+        success: false,
+        error: 'You are not authorised to update sample processing stages.',
+      };
+    }
+
+    const currentSample = currentSamples[targetIndex];
+    const currentStage = currentSample.currentStage;
+
+    if (!canTransitionStage(currentStage, nextStage)) {
+      const allowed = getNextAllowedStages(currentStage);
+      if (allowed.length === 0) {
+        return {
+          success: false,
+          error: `Sample is already at the final stage (${currentStage}).`,
+        };
+      }
+
+      return {
+        success: false,
+        error: `Invalid transition from "${currentStage}" to "${nextStage}". Next allowed stage: "${allowed[0]}".`,
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const historyEntry = {
+      stage: nextStage,
+      previousStage: currentStage,
+      timestamp: nowIso,
+      staffName: staffUser?.name || staffUser?.email || 'Laboratory Staff',
+      staffRole: staffUser?.role || 'Laboratory Staff',
+      note: String(note || '').trim(),
+    };
+
+    const existingHistory = Array.isArray(currentSample.stageHistory)
+      ? currentSample.stageHistory
+      : [];
+
+    const updatedSample = {
+      ...currentSample,
+      currentStage: nextStage,
+      sampleStatus: getStatusForStage(nextStage),
+      receivedDate:
+        nextStage === SAMPLE_STAGES.RECEIVED
+          ? nowIso
+          : currentSample.receivedDate,
+      stageHistory: [...existingHistory, historyEntry],
+    };
+
+    const nextSamples = currentSamples.map((item, idx) =>
+      idx === targetIndex ? updatedSample : item
+    );
+    samplesRef.current = nextSamples;
+    setSamples(nextSamples);
+
+    return { success: true, sample: updatedSample, entry: historyEntry };
+  }, []);
+
   const value = useMemo(
     () => ({
       samples,
       addSample,
+      updateSampleStage,
       getSampleById,
       getSampleByBarcodeOrId,
     }),
-    [samples, addSample, getSampleById, getSampleByBarcodeOrId]
+    [samples, addSample, updateSampleStage, getSampleById, getSampleByBarcodeOrId]
   );
 
   return (

@@ -20,8 +20,8 @@ export const SAMPLE_DATA = [
     currentStage: SAMPLE_STAGES.PROCESSING,
     priority: SAMPLE_PRIORITIES.ROUTINE,
     expectedCompletionTime: '2026-12-28T12:30:00Z',
-    sampleStatus: SAMPLE_STATUSES.IN_PROGRESS,
-    createdDate: '2026-12-28T08:16:00Z',
+    sampleStatus: SAMPLE_STATUSES.PROCESSING,
+    createdDate: '2026-12-28T07:25:00Z',
   }),
   createSample({
     sampleId: 'LAB-2026-1002',
@@ -34,7 +34,7 @@ export const SAMPLE_DATA = [
     priority: SAMPLE_PRIORITIES.URGENT,
     expectedCompletionTime: '2026-12-28T10:00:00Z',
     sampleStatus: SAMPLE_STATUSES.DELAYED,
-    createdDate: '2026-12-28T07:41:00Z',
+    createdDate: '2026-12-28T06:50:00Z',
   }),
   createSample({
     sampleId: 'LAB-2026-1003',
@@ -43,11 +43,11 @@ export const SAMPLE_DATA = [
     testType: 'Thyroid Profile (TSH, T3, T4)',
     collectionDate: '2026-12-28T06:20:00Z',
     receivedDate: '2026-12-28T07:05:00Z',
-    currentStage: SAMPLE_STAGES.REPORT_READY,
+    currentStage: SAMPLE_STAGES.REPORT_DELIVERED,
     priority: SAMPLE_PRIORITIES.ROUTINE,
     expectedCompletionTime: '2026-12-28T11:00:00Z',
-    sampleStatus: SAMPLE_STATUSES.COMPLETED,
-    createdDate: '2026-12-28T07:06:00Z',
+    sampleStatus: SAMPLE_STATUSES.REPORT_DELIVERED,
+    createdDate: '2026-12-28T06:15:00Z',
   }),
   createSample({
     sampleId: 'LAB-2026-1004',
@@ -60,7 +60,7 @@ export const SAMPLE_DATA = [
     priority: SAMPLE_PRIORITIES.STAT,
     expectedCompletionTime: '2026-12-28T09:30:00Z',
     sampleStatus: SAMPLE_STATUSES.DELAYED,
-    createdDate: '2026-12-28T06:52:00Z',
+    createdDate: '2026-12-28T06:05:00Z',
   }),
   createSample({
     sampleId: 'LAB-2026-1005',
@@ -69,11 +69,11 @@ export const SAMPLE_DATA = [
     testType: 'D-Dimer Quantitative',
     collectionDate: '2026-12-28T08:05:00Z',
     receivedDate: '2026-12-28T08:42:00Z',
-    currentStage: SAMPLE_STAGES.RECEIVED,
+    currentStage: SAMPLE_STAGES.AWAITING_VERIFICATION,
     priority: SAMPLE_PRIORITIES.URGENT,
     expectedCompletionTime: '2026-12-28T11:15:00Z',
-    sampleStatus: SAMPLE_STATUSES.IN_PROGRESS,
-    createdDate: '2026-12-28T08:43:00Z',
+    sampleStatus: SAMPLE_STATUSES.AWAITING_VERIFICATION,
+    createdDate: '2026-12-28T08:00:00Z',
   }),
   createSample({
     sampleId: 'LAB-2026-1006',
@@ -82,11 +82,11 @@ export const SAMPLE_DATA = [
     testType: 'Cardiac Troponin-I',
     collectionDate: '2026-12-28T06:35:00Z',
     receivedDate: '2026-12-28T07:10:00Z',
-    currentStage: SAMPLE_STAGES.REPORT_READY,
+    currentStage: SAMPLE_STAGES.REPORT_DELIVERED,
     priority: SAMPLE_PRIORITIES.STAT,
     expectedCompletionTime: '2026-12-28T08:30:00Z',
-    sampleStatus: SAMPLE_STATUSES.COMPLETED,
-    createdDate: '2026-12-28T07:11:00Z',
+    sampleStatus: SAMPLE_STATUSES.REPORT_DELIVERED,
+    createdDate: '2026-12-28T06:30:00Z',
   }),
 ];
 
@@ -94,17 +94,20 @@ export function getSampleStats(samples = SAMPLE_DATA) {
   return {
     total: samples.length,
     inProgress: samples.filter(
-      (s) => s.sampleStatus === SAMPLE_STATUSES.IN_PROGRESS
+      (s) =>
+        s.sampleStatus === SAMPLE_STATUSES.IN_PROGRESS ||
+        s.sampleStatus === SAMPLE_STATUSES.PROCESSING ||
+        s.sampleStatus === SAMPLE_STATUSES.AWAITING_VERIFICATION
     ).length,
-    delayed: samples.filter(
-      (s) => s.sampleStatus === SAMPLE_STATUSES.DELAYED
-    ).length,
+    delayed: samples.filter((s) => s.sampleStatus === SAMPLE_STATUSES.DELAYED)
+      .length,
     completed: samples.filter(
-      (s) => s.sampleStatus === SAMPLE_STATUSES.COMPLETED
+      (s) =>
+        s.sampleStatus === SAMPLE_STATUSES.COMPLETED ||
+        s.sampleStatus === SAMPLE_STATUSES.REPORT_DELIVERED
     ).length,
-    rejected: samples.filter(
-      (s) => s.sampleStatus === SAMPLE_STATUSES.REJECTED
-    ).length,
+    rejected: samples.filter((s) => s.sampleStatus === SAMPLE_STATUSES.REJECTED)
+      .length,
   };
 }
 

@@ -1,16 +1,51 @@
 /**
- * LabLink Diagnostic Sample Data Model
- * Defines standardized lifecycle constants, a sample factory function,
- * and validation helpers for diagnostic laboratory specimens.
+ * LabLink Diagnostic Sample Data Model & 8-Stage Processing Workflow
+ * Defines standardized stages, transition rules, authorization checks,
+ * a sample factory function, and validation helpers.
  */
 
 export const SAMPLE_STAGES = {
+  REGISTERED: 'Registered',
   COLLECTED: 'Collected',
   RECEIVED: 'Received',
   PROCESSING: 'Processing',
   QUALITY_CHECK: 'Quality Check',
-  REPORT_READY: 'Report Ready',
+  AWAITING_VERIFICATION: 'Awaiting Verification',
+  VERIFIED: 'Verified',
+  REPORT_DELIVERED: 'Report Delivered',
 };
+
+export const SAMPLE_STAGE_LIST = [
+  SAMPLE_STAGES.REGISTERED,
+  SAMPLE_STAGES.COLLECTED,
+  SAMPLE_STAGES.RECEIVED,
+  SAMPLE_STAGES.PROCESSING,
+  SAMPLE_STAGES.QUALITY_CHECK,
+  SAMPLE_STAGES.AWAITING_VERIFICATION,
+  SAMPLE_STAGES.VERIFIED,
+  SAMPLE_STAGES.REPORT_DELIVERED,
+];
+
+/**
+ * Strict forward-only transition rules to prevent skipping or reversing stages.
+ */
+export const ALLOWED_STAGE_TRANSITIONS = {
+  [SAMPLE_STAGES.REGISTERED]: [SAMPLE_STAGES.COLLECTED],
+  [SAMPLE_STAGES.COLLECTED]: [SAMPLE_STAGES.RECEIVED],
+  [SAMPLE_STAGES.RECEIVED]: [SAMPLE_STAGES.PROCESSING],
+  [SAMPLE_STAGES.PROCESSING]: [SAMPLE_STAGES.QUALITY_CHECK],
+  [SAMPLE_STAGES.QUALITY_CHECK]: [SAMPLE_STAGES.AWAITING_VERIFICATION],
+  [SAMPLE_STAGES.AWAITING_VERIFICATION]: [SAMPLE_STAGES.VERIFIED],
+  [SAMPLE_STAGES.VERIFIED]: [SAMPLE_STAGES.REPORT_DELIVERED],
+  [SAMPLE_STAGES.REPORT_DELIVERED]: [],
+};
+
+export const AUTHORIZED_STAGE_ROLES = [
+  'lab technician',
+  'pathologist',
+  'phlebotomist',
+  'admin',
+];
 
 export const SAMPLE_PRIORITIES = {
   ROUTINE: 'Routine',
@@ -19,31 +54,108 @@ export const SAMPLE_PRIORITIES = {
 };
 
 export const SAMPLE_STATUSES = {
+  REGISTERED: 'Registered',
   IN_PROGRESS: 'In Progress',
+  PROCESSING: 'Processing',
   DELAYED: 'Delayed',
+  AWAITING_VERIFICATION: 'Awaiting Verification',
   COMPLETED: 'Completed',
+  REPORT_DELIVERED: 'Report Delivered',
   REJECTED: 'Rejected',
 };
 
-export const SAMPLE_STAGE_LIST = Object.values(SAMPLE_STAGES);
 export const SAMPLE_PRIORITY_LIST = Object.values(SAMPLE_PRIORITIES);
 export const SAMPLE_STATUS_LIST = Object.values(SAMPLE_STATUSES);
 
+export function getNextAllowedStages(currentStage) {
+  return ALLOWED_STAGE_TRANSITIONS[currentStage] || [];
+}
+
+export function canTransitionStage(fromStage, toStage) {
+  const allowed = getNextAllowedStages(fromStage);
+  return allowed.includes(toStage);
+}
+
+export function isAuthorizedToUpdateStage(user) {
+  if (!user || !user.role) {
+    return false;
+  }
+
+  const normalizedRole = String(user.role).trim().toLowerCase();
+  return AUTHORIZED_STAGE_ROLES.some((allowed) =>
+    normalizedRole.includes(allowed)
+  );
+}
+
+export function getStatusForStage(stage) {
+  switch (stage) {
+    case SAMPLE_STAGES.REGISTERED:
+    case SAMPLE_STAGES.COLLECTED:
+    case SAMPLE_STAGES.RECEIVED:
+      return SAMPLE_STATUSES.REGISTERED;
+    case SAMPLE_STAGES.PROCESSING:
+    case SAMPLE_STAGES.QUALITY_CHECK:
+      return SAMPLE_STATUSES.PROCESSING;
+    case SAMPLE_STAGES.AWAITING_VERIFICATION:
+      return SAMPLE_STATUSES.AWAITING_VERIFICATION;
+    case SAMPLE_STAGES.VERIFIED:
+    case SAMPLE_STAGES.REPORT_DELIVERED:
+      return SAMPLE_STATUSES.REPORT_DELIVERED;
+    default:
+      return SAMPLE_STATUSES.PROCESSING;
+  }
+}
+
+export function buildInitialStageHistory(
+  currentStage,
+  timestamps = {},
+  staffName = 'LabLink System',
+  staffRole = 'Automated Entry'
+) {
+  const stageIndex = SAMPLE_STAGE_LIST.indexOf(currentStage);
+  if (stageIndex === -1) {
+    return [
+      {
+        stage: currentStage,
+        previousStage: null,
+        timestamp: timestamps.createdDate || new Date().toISOString(),
+        staffName,
+        staffRole,
+        note: 'Initial stage recorded.',
+      },
+    ];
+  }
+
+  const baseTime = new Date(
+    timestamps.collectionDate ||
+      timestamps.receivedDate ||
+      timestamps.createdDate ||
+      new Date().toISOString()
+  ).getTime();
+
+  return SAMPLE_STAGE_LIST.slice(0, stageIndex + 1).map((stage, idx) => {
+    let ts = new Date(baseTime + idx * 20 * 60 * 1000).toISOString();
+    if (stage === SAMPLE_STAGES.REGISTERED && timestamps.createdDate) {
+      ts = timestamps.createdDate;
+    } else if (stage === SAMPLE_STAGES.COLLECTED && timestamps.collectionDate) {
+      ts = timestamps.collectionDate;
+    } else if (stage === SAMPLE_STAGES.RECEIVED && timestamps.receivedDate) {
+      ts = timestamps.receivedDate;
+    }
+
+    return {
+      stage,
+      previousStage: idx > 0 ? SAMPLE_STAGE_LIST[idx - 1] : null,
+      timestamp: ts,
+      staffName,
+      staffRole,
+      note: idx === 0 ? 'Sample registered in LabLink.' : `Moved to ${stage}.`,
+    };
+  });
+}
+
 /**
  * Creates a normalized diagnostic sample record.
- *
- * @param {object} data
- * @param {string} data.sampleId - Unique LabLink sample identifier (e.g. LAB-2026-1001)
- * @param {string} data.barcodeNumber - Numeric/alphanumeric barcode printed on the tube
- * @param {string} data.patientReference - Fictional patient reference code/label
- * @param {string} data.testType - Diagnostic test or panel requested
- * @param {string} data.collectionDate - ISO date-time string when specimen was collected
- * @param {string} data.receivedDate - ISO date-time string when lab received specimen
- * @param {string} data.currentStage - Current processing stage from SAMPLE_STAGES
- * @param {string} data.priority - Priority level from SAMPLE_PRIORITIES
- * @param {string} data.expectedCompletionTime - ISO date-time target completion time
- * @param {string} data.sampleStatus - Status from SAMPLE_STATUSES
- * @param {string} [data.createdDate] - ISO date-time when the record was created
  */
 export function createSample({
   sampleId,
@@ -52,13 +164,23 @@ export function createSample({
   testType,
   collectionDate,
   receivedDate,
-  currentStage = SAMPLE_STAGES.RECEIVED,
+  currentStage = SAMPLE_STAGES.REGISTERED,
   priority = SAMPLE_PRIORITIES.ROUTINE,
   expectedCompletionTime,
-  sampleStatus = SAMPLE_STATUSES.IN_PROGRESS,
+  sampleStatus = SAMPLE_STATUSES.REGISTERED,
   notes = '',
+  stageHistory,
   createdDate = new Date().toISOString(),
 }) {
+  const history =
+    Array.isArray(stageHistory) && stageHistory.length > 0
+      ? stageHistory
+      : buildInitialStageHistory(currentStage, {
+          createdDate,
+          collectionDate,
+          receivedDate,
+        });
+
   return {
     sampleId,
     barcodeNumber,
@@ -71,6 +193,7 @@ export function createSample({
     expectedCompletionTime,
     sampleStatus,
     notes,
+    stageHistory: history,
     createdDate,
   };
 }
@@ -102,12 +225,19 @@ export function isValidSample(sample) {
 
 export default {
   SAMPLE_STAGES,
+  SAMPLE_STAGE_LIST,
+  ALLOWED_STAGE_TRANSITIONS,
+  AUTHORIZED_STAGE_ROLES,
   SAMPLE_PRIORITIES,
   SAMPLE_STATUSES,
-  SAMPLE_STAGE_LIST,
   SAMPLE_PRIORITY_LIST,
   SAMPLE_STATUS_LIST,
   REQUIRED_SAMPLE_FIELDS,
+  getNextAllowedStages,
+  canTransitionStage,
+  isAuthorizedToUpdateStage,
+  getStatusForStage,
+  buildInitialStageHistory,
   createSample,
   isValidSample,
 };

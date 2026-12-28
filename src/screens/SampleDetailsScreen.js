@@ -1,15 +1,24 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   ScrollView,
   StatusBar,
   StyleSheet,
   Text,
+  TextInput,
+  TouchableOpacity,
   View,
 } from 'react-native';
+import AppButton from '../components/AppButton';
 import SampleBarcode from '../components/SampleBarcode';
 import { getStatusStyle } from '../components/SampleCard';
+import { useAuth } from '../context/AuthContext';
 import { useSamples } from '../context/SampleContext';
-import { SAMPLE_STAGE_LIST } from '../models/sample';
+import {
+  canTransitionStage,
+  getNextAllowedStages,
+  isAuthorizedToUpdateStage,
+  SAMPLE_STAGE_LIST,
+} from '../models/sample';
 import theme, {
   borderRadius,
   borders,
@@ -85,7 +94,12 @@ function DetailRow({ label, value, monospace = false }) {
 }
 
 export default function SampleDetailsScreen({ route }) {
-  const { getSampleById } = useSamples();
+  const { user } = useAuth();
+  const { getSampleById, updateSampleStage } = useSamples();
+
+  const [transitionNote, setTransitionNote] = useState('');
+  const [feedback, setFeedback] = useState(null); // { type: 'error' | 'success', message }
+
   const routeSample = route?.params?.sample;
   const sampleId = route?.params?.sampleId || routeSample?.sampleId;
   const sample = (sampleId ? getSampleById(sampleId) : null) || routeSample;
@@ -105,18 +119,45 @@ export default function SampleDetailsScreen({ route }) {
 
   const statusTheme = getStatusStyle(sample.sampleStatus);
   const priorityTheme = getPriorityStyle(sample.priority);
+  const authorized = isAuthorizedToUpdateStage(user);
+  const allowedNextStages = getNextAllowedStages(sample.currentStage);
+  const nextStage = allowedNextStages[0] || null;
   const currentStageIndex = Math.max(
     0,
     SAMPLE_STAGE_LIST.findIndex(
       (stage) => stage.toLowerCase() === String(sample.currentStage).toLowerCase()
     )
   );
+  const stageHistory = Array.isArray(sample.stageHistory)
+    ? [...sample.stageHistory].reverse()
+    : [];
+
+  const handleStageUpdate = (targetStage) => {
+    const result = updateSampleStage(
+      sample.sampleId,
+      targetStage,
+      user,
+      transitionNote
+    );
+
+    if (!result.success) {
+      setFeedback({ type: 'error', message: result.error });
+      return;
+    }
+
+    setTransitionNote('');
+    setFeedback({
+      type: 'success',
+      message: `Stage updated to "${targetStage}" by ${result.entry.staffName}.`,
+    });
+  };
 
   return (
     <View style={styles.screen}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
       <ScrollView
         contentContainerStyle={styles.content}
+        keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
         {/* Status & Identity Header Card */}
@@ -162,7 +203,9 @@ export default function SampleDetailsScreen({ route }) {
 
         {/* Generated Unique Barcode Card */}
         <View style={[theme.commonStyles.card, styles.sectionCard]}>
-          <Text style={styles.sectionOverline}>SPECIMEN BARCODE (CODE 128)</Text>
+          <Text style={styles.sectionOverline}>
+            SPECIMEN BARCODE (CODE 128)
+          </Text>
           <SampleBarcode
             value={sample.barcodeNumber}
             sampleId={sample.sampleId}
@@ -171,10 +214,139 @@ export default function SampleDetailsScreen({ route }) {
           />
         </View>
 
-        {/* Current Processing Stage Pipeline */}
+        {/* Update Sample Stage Controls */}
         <View style={[theme.commonStyles.card, styles.sectionCard]}>
-          <Text style={styles.sectionOverline}>CURRENT PROCESSING STAGE</Text>
-          <Text style={styles.currentStageHighlight}>{sample.currentStage}</Text>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionOverlineNoMargin}>
+              UPDATE PROCESSING STAGE
+            </Text>
+            <View
+              style={[
+                styles.authPill,
+                authorized ? styles.authPillOk : styles.authPillDenied,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.authPillText,
+                  authorized
+                    ? styles.authPillTextOk
+                    : styles.authPillTextDenied,
+                ]}
+              >
+                {authorized ? 'Authorised' : 'Read-Only'}
+              </Text>
+            </View>
+          </View>
+
+          {feedback ? (
+            <View
+              style={[
+                styles.feedbackBanner,
+                feedback.type === 'success'
+                  ? styles.feedbackSuccess
+                  : styles.feedbackError,
+              ]}
+              accessibilityRole="alert"
+            >
+              <Text
+                style={[
+                  styles.feedbackText,
+                  feedback.type === 'success'
+                    ? styles.feedbackTextSuccess
+                    : styles.feedbackTextError,
+                ]}
+              >
+                {feedback.message}
+              </Text>
+            </View>
+          ) : null}
+
+          {!nextStage ? (
+            <View style={styles.completeBanner}>
+              <Text style={styles.completeTitle}>Workflow Complete</Text>
+              <Text style={styles.completeSubtitle}>
+                This sample has reached the final stage: Report Delivered.
+              </Text>
+            </View>
+          ) : !authorized ? (
+            <Text style={styles.readonlyHint}>
+              Signed in as {user?.role || 'Guest'}. Only authorised laboratory
+              staff can advance sample stages.
+            </Text>
+          ) : (
+            <View>
+              <Text style={styles.nextStageLabel}>
+                Next valid stage:{' '}
+                <Text style={styles.nextStageHighlight}>{nextStage}</Text>
+              </Text>
+              <TextInput
+                style={styles.noteInput}
+                value={transitionNote}
+                onChangeText={setTransitionNote}
+                placeholder="Optional update note (e.g. QC passed, centrifuged)"
+                placeholderTextColor={colors.placeholder}
+                accessibilityLabel="Stage update note"
+              />
+              <AppButton
+                title={`Advance to ${nextStage}`}
+                onPress={() => handleStageUpdate(nextStage)}
+                variant="primary"
+              />
+            </View>
+          )}
+
+          {/* Stage Transition Map (demonstrates valid vs prevented jumps) */}
+          <Text style={styles.chipsHeading}>
+            Tap a stage to transition (strict sequence enforced)
+          </Text>
+          <View style={styles.stageChipsWrap}>
+            {SAMPLE_STAGE_LIST.map((stage, index) => {
+              const isCompleted = index < currentStageIndex;
+              const isCurrent = index === currentStageIndex;
+              const isAllowedNext = canTransitionStage(
+                sample.currentStage,
+                stage
+              );
+
+              return (
+                <TouchableOpacity
+                  key={stage}
+                  style={[
+                    styles.stageChip,
+                    isCompleted && styles.stageChipCompleted,
+                    isCurrent && styles.stageChipCurrent,
+                    isAllowedNext && styles.stageChipAllowed,
+                  ]}
+                  onPress={() => handleStageUpdate(stage)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Stage ${index + 1}: ${stage}`}
+                >
+                  <Text
+                    style={[
+                      styles.stageChipText,
+                      isCompleted && styles.stageChipTextCompleted,
+                      isCurrent && styles.stageChipTextCurrent,
+                      isAllowedNext && styles.stageChipTextAllowed,
+                    ]}
+                  >
+                    {index + 1}. {stage}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
+        </View>
+
+        {/* 8-Stage Processing Workflow Timeline */}
+        <View style={[theme.commonStyles.card, styles.sectionCard]}>
+          <Text style={styles.sectionOverline}>
+            PROCESSING WORKFLOW (8 STAGES)
+          </Text>
+          <Text style={styles.currentStageHighlight}>
+            {sample.currentStage}
+          </Text>
 
           <View style={styles.pipelineList}>
             {SAMPLE_STAGE_LIST.map((stage, index) => {
@@ -210,13 +382,13 @@ export default function SampleDetailsScreen({ route }) {
                         isCurrent && styles.stageLabelCurrent,
                       ]}
                     >
-                      {stage}
+                      {index + 1}. {stage}
                     </Text>
                     <Text style={styles.stageState}>
                       {isCompleted
                         ? 'Completed'
                         : isCurrent
-                        ? 'Active stage'
+                        ? 'Current stage'
                         : 'Pending'}
                     </Text>
                   </View>
@@ -224,6 +396,46 @@ export default function SampleDetailsScreen({ route }) {
               );
             })}
           </View>
+        </View>
+
+        {/* Stage Update Audit History */}
+        <View style={[theme.commonStyles.card, styles.sectionCard]}>
+          <Text style={styles.sectionOverline}>
+            STAGE UPDATE HISTORY ({stageHistory.length})
+          </Text>
+
+          {stageHistory.length === 0 ? (
+            <Text style={styles.emptyHistoryText}>
+              No stage updates recorded yet.
+            </Text>
+          ) : (
+            stageHistory.map((entry, idx) => (
+              <View
+                key={`${entry.stage}-${entry.timestamp}-${idx}`}
+                style={[
+                  styles.historyItem,
+                  idx === stageHistory.length - 1 && styles.historyItemLast,
+                ]}
+              >
+                <View style={styles.historyHeader}>
+                  <Text style={styles.historyStage}>
+                    {entry.previousStage
+                      ? `${entry.previousStage} → ${entry.stage}`
+                      : entry.stage}
+                  </Text>
+                  <Text style={styles.historyTime}>
+                    {formatDateTime(entry.timestamp)}
+                  </Text>
+                </View>
+                <Text style={styles.historyStaff}>
+                  {entry.staffName} · {entry.staffRole}
+                </Text>
+                {entry.note ? (
+                  <Text style={styles.historyNote}>{entry.note}</Text>
+                ) : null}
+              </View>
+            ))
+          )}
         </View>
 
         {/* Specimen Details Card */}
@@ -335,10 +547,160 @@ const styles = StyleSheet.create({
     marginBottom: spacing.base,
     ...shadows.xs,
   },
+  sectionHeaderRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginBottom: spacing.md,
+  },
   sectionOverline: {
     ...typography.overline,
     color: colors.mutedText,
     marginBottom: spacing.md,
+  },
+  sectionOverlineNoMargin: {
+    ...typography.overline,
+    color: colors.mutedText,
+  },
+  authPill: {
+    borderRadius: borderRadius.pill,
+    borderWidth: borders.thin,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 2,
+  },
+  authPillOk: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+  },
+  authPillDenied: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+  },
+  authPillText: {
+    fontSize: fontSizes.xxs,
+    fontWeight: fontWeights.bold,
+  },
+  authPillTextOk: {
+    color: colors.successDark,
+  },
+  authPillTextDenied: {
+    color: colors.dangerDark,
+  },
+  feedbackBanner: {
+    borderRadius: borderRadius.md,
+    borderWidth: borders.thin,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    marginBottom: spacing.md,
+  },
+  feedbackSuccess: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+  },
+  feedbackError: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+  },
+  feedbackText: {
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.medium,
+    lineHeight: 18,
+  },
+  feedbackTextSuccess: {
+    color: colors.successDark,
+  },
+  feedbackTextError: {
+    color: colors.dangerDark,
+  },
+  completeBanner: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.md,
+    padding: spacing.md,
+    marginBottom: spacing.md,
+  },
+  completeTitle: {
+    ...typography.bodyBold,
+    color: colors.successDark,
+    marginBottom: 2,
+  },
+  completeSubtitle: {
+    ...typography.bodySmall,
+    color: colors.successDark,
+  },
+  readonlyHint: {
+    ...typography.bodySmall,
+    color: colors.mutedText,
+    marginBottom: spacing.md,
+  },
+  nextStageLabel: {
+    ...typography.bodySmall,
+    color: colors.textSecondary,
+    marginBottom: spacing.sm,
+  },
+  nextStageHighlight: {
+    fontWeight: fontWeights.bold,
+    color: colors.primaryDark,
+  },
+  noteInput: {
+    height: layout.inputHeight - 2,
+    backgroundColor: colors.surfaceMuted,
+    borderWidth: borders.thin,
+    borderColor: colors.borderStrong,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: spacing.md,
+    fontSize: fontSizes.sm,
+    color: colors.text,
+    marginBottom: spacing.md,
+  },
+  chipsHeading: {
+    ...typography.caption,
+    color: colors.mutedText,
+    marginTop: spacing.md,
+    marginBottom: spacing.xs + 2,
+  },
+  stageChipsWrap: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+  },
+  stageChip: {
+    backgroundColor: colors.surfaceMuted,
+    borderColor: colors.border,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.pill,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: spacing.xs,
+    marginRight: spacing.xs + 2,
+    marginBottom: spacing.xs + 2,
+  },
+  stageChipCompleted: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+  },
+  stageChipCurrent: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  stageChipAllowed: {
+    backgroundColor: colors.secondarySoft,
+    borderColor: colors.secondary,
+  },
+  stageChipText: {
+    fontSize: fontSizes.xs,
+    color: colors.placeholder,
+    fontWeight: fontWeights.medium,
+  },
+  stageChipTextCompleted: {
+    color: colors.successDark,
+  },
+  stageChipTextCurrent: {
+    color: colors.primaryDark,
+    fontWeight: fontWeights.bold,
+  },
+  stageChipTextAllowed: {
+    color: colors.secondaryDark,
+    fontWeight: fontWeights.semibold,
   },
   currentStageHighlight: {
     ...typography.title,
@@ -377,7 +739,7 @@ const styles = StyleSheet.create({
   },
   stageConnector: {
     width: 2,
-    height: 28,
+    height: 26,
     backgroundColor: colors.border,
   },
   stageConnectorCompleted: {
@@ -402,6 +764,46 @@ const styles = StyleSheet.create({
   stageState: {
     ...typography.caption,
     color: colors.placeholder,
+  },
+  historyItem: {
+    paddingVertical: spacing.sm + 2,
+    borderBottomWidth: borders.hairline,
+    borderBottomColor: colors.divider,
+  },
+  historyItemLast: {
+    borderBottomWidth: 0,
+    paddingBottom: 0,
+  },
+  historyHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'flex-start',
+    marginBottom: 2,
+  },
+  historyStage: {
+    flex: 1,
+    fontSize: fontSizes.sm,
+    fontWeight: fontWeights.semibold,
+    color: colors.text,
+    paddingRight: spacing.sm,
+  },
+  historyTime: {
+    ...typography.caption,
+    color: colors.mutedText,
+  },
+  historyStaff: {
+    ...typography.caption,
+    color: colors.secondaryDark,
+    fontWeight: fontWeights.medium,
+  },
+  historyNote: {
+    ...typography.caption,
+    color: colors.textSecondary,
+    marginTop: 2,
+  },
+  emptyHistoryText: {
+    ...typography.bodySmall,
+    color: colors.mutedText,
   },
   detailRow: {
     flexDirection: 'row',
