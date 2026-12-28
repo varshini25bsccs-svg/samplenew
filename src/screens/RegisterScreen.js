@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -26,6 +26,11 @@ import theme, {
   typography,
 } from '../theme/theme';
 
+import {
+  MIN_PASSWORD_LENGTH,
+  validateRegistrationForm,
+} from '../utils/validation';
+
 const STAFF_ROLES = [
   'Lab Technician',
   'Phlebotomist',
@@ -42,57 +47,39 @@ export default function RegisterScreen({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [staffRole, setStaffRole] = useState('');
-  const [errors, setErrors] = useState({});
+  const [touched, setTouched] = useState({});
 
   const emailRef = useRef(null);
   const passwordRef = useRef(null);
   const confirmPasswordRef = useRef(null);
   const roleRef = useRef(null);
 
-  const clearFieldError = (field) => {
-    if (errors[field]) {
-      setErrors((prev) => ({ ...prev, [field]: '' }));
-    }
-  };
+  const { errors, isValid } = useMemo(
+    () =>
+      validateRegistrationForm({
+        staffName,
+        email,
+        password,
+        confirmPassword,
+        staffRole,
+      }),
+    [staffName, email, password, confirmPassword, staffRole]
+  );
 
-  const validate = () => {
-    const nextErrors = {};
-    const trimmedName = staffName.trim();
-    const trimmedEmail = email.trim();
-    const trimmedRole = staffRole.trim();
-
-    if (!trimmedName) {
-      nextErrors.staffName = 'Staff name is required.';
-    }
-
-    if (!trimmedEmail) {
-      nextErrors.email = 'Email address is required.';
-    } else if (!/\S+@\S+\.\S+/.test(trimmedEmail)) {
-      nextErrors.email = 'Enter a valid email address.';
-    }
-
-    if (!password) {
-      nextErrors.password = 'Password is required.';
-    } else if (password.length < 6) {
-      nextErrors.password = 'Password must be at least 6 characters.';
-    }
-
-    if (!confirmPassword) {
-      nextErrors.confirmPassword = 'Please confirm your password.';
-    } else if (confirmPassword !== password) {
-      nextErrors.confirmPassword = 'Passwords do not match.';
-    }
-
-    if (!trimmedRole) {
-      nextErrors.staffRole = 'Select or enter a staff role.';
-    }
-
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
+  const markTouched = (field) => {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
   };
 
   const handleRegister = () => {
-    if (!validate()) {
+    setTouched({
+      staffName: true,
+      email: true,
+      password: true,
+      confirmPassword: true,
+      staffRole: true,
+    });
+
+    if (!isValid) {
       return;
     }
 
@@ -148,8 +135,9 @@ export default function RegisterScreen({
                   value={staffName}
                   onChangeText={(value) => {
                     setStaffName(value);
-                    clearFieldError('staffName');
+                    markTouched('staffName');
                   }}
+                  onBlur={() => markTouched('staffName')}
                   placeholder="Dr. Sarah Jenkins"
                   autoCapitalize="words"
                   autoComplete="name"
@@ -157,7 +145,7 @@ export default function RegisterScreen({
                   returnKeyType="next"
                   onSubmitEditing={() => emailRef.current?.focus()}
                   blurOnSubmit={false}
-                  error={errors.staffName}
+                  error={touched.staffName ? errors.staffName : ''}
                 />
 
                 <AppTextInput
@@ -166,8 +154,9 @@ export default function RegisterScreen({
                   value={email}
                   onChangeText={(value) => {
                     setEmail(value);
-                    clearFieldError('email');
+                    markTouched('email');
                   }}
+                  onBlur={() => markTouched('email')}
                   placeholder="name@laboratory.org"
                   keyboardType="email-address"
                   autoCapitalize="none"
@@ -177,7 +166,7 @@ export default function RegisterScreen({
                   returnKeyType="next"
                   onSubmitEditing={() => passwordRef.current?.focus()}
                   blurOnSubmit={false}
-                  error={errors.email}
+                  error={touched.email ? errors.email : ''}
                 />
 
                 <AppTextInput
@@ -186,8 +175,9 @@ export default function RegisterScreen({
                   value={password}
                   onChangeText={(value) => {
                     setPassword(value);
-                    clearFieldError('password');
+                    markTouched('password');
                   }}
+                  onBlur={() => markTouched('password')}
                   placeholder="Create a password"
                   secureTextEntry
                   showPasswordToggle
@@ -197,8 +187,8 @@ export default function RegisterScreen({
                   returnKeyType="next"
                   onSubmitEditing={() => confirmPasswordRef.current?.focus()}
                   blurOnSubmit={false}
-                  helperText="Minimum 6 characters"
-                  error={errors.password}
+                  helperText={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
+                  error={touched.password ? errors.password : ''}
                 />
 
                 <AppTextInput
@@ -207,8 +197,9 @@ export default function RegisterScreen({
                   value={confirmPassword}
                   onChangeText={(value) => {
                     setConfirmPassword(value);
-                    clearFieldError('confirmPassword');
+                    markTouched('confirmPassword');
                   }}
+                  onBlur={() => markTouched('confirmPassword')}
                   placeholder="Re-enter your password"
                   secureTextEntry
                   showPasswordToggle
@@ -218,7 +209,7 @@ export default function RegisterScreen({
                   returnKeyType="next"
                   onSubmitEditing={() => roleRef.current?.focus()}
                   blurOnSubmit={false}
-                  error={errors.confirmPassword}
+                  error={touched.confirmPassword ? errors.confirmPassword : ''}
                 />
 
                 <AppTextInput
@@ -227,14 +218,15 @@ export default function RegisterScreen({
                   value={staffRole}
                   onChangeText={(value) => {
                     setStaffRole(value);
-                    clearFieldError('staffRole');
+                    markTouched('staffRole');
                   }}
+                  onBlur={() => markTouched('staffRole')}
                   placeholder="Select below or enter your role"
                   autoCapitalize="words"
                   returnKeyType="done"
                   onSubmitEditing={handleRegister}
                   containerStyle={styles.roleInputContainer}
-                  error={errors.staffRole}
+                  error={touched.staffRole ? errors.staffRole : ''}
                 />
 
                 {/* Quick-select role chips */}
@@ -252,7 +244,7 @@ export default function RegisterScreen({
                         ]}
                         onPress={() => {
                           setStaffRole(role);
-                          clearFieldError('staffRole');
+                          markTouched('staffRole');
                         }}
                         activeOpacity={0.75}
                         accessibilityRole="button"
@@ -277,6 +269,7 @@ export default function RegisterScreen({
                   title="Register"
                   onPress={handleRegister}
                   variant="primary"
+                  disabled={!isValid}
                   style={styles.registerButton}
                 />
 

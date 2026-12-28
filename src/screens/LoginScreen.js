@@ -1,4 +1,4 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
   Keyboard,
   KeyboardAvoidingView,
@@ -8,11 +8,12 @@ import {
   StatusBar,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   TouchableWithoutFeedback,
   View,
 } from 'react-native';
+import AppButton from '../components/AppButton';
+import AppTextInput from '../components/AppTextInput';
 import theme, {
   borderRadius,
   borders,
@@ -24,6 +25,7 @@ import theme, {
   spacing,
   typography,
 } from '../theme/theme';
+import { MIN_PASSWORD_LENGTH, validateLoginForm } from '../utils/validation';
 
 export default function LoginScreen({
   onLoginPress,
@@ -32,39 +34,30 @@ export default function LoginScreen({
 }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [focusedField, setFocusedField] = useState(null);
-  const [error, setError] = useState('');
+  const [touched, setTouched] = useState({});
 
   const passwordInputRef = useRef(null);
 
-  const handleLogin = () => {
-    const trimmedEmail = email.trim();
+  const { errors, isValid } = useMemo(
+    () => validateLoginForm({ email, password }),
+    [email, password]
+  );
 
-    if (!trimmedEmail || !password) {
-      setError('Please enter both your email address and password.');
+  const markTouched = (field) => {
+    setTouched((prev) => (prev[field] ? prev : { ...prev, [field]: true }));
+  };
+
+  const handleLogin = () => {
+    setTouched({ email: true, password: true });
+
+    if (!isValid) {
       return;
     }
 
-    setError('');
     Keyboard.dismiss();
 
     if (onLoginPress) {
-      onLoginPress({ email: trimmedEmail, password });
-    }
-  };
-
-  const handleEmailChange = (value) => {
-    setEmail(value);
-    if (error) {
-      setError('');
-    }
-  };
-
-  const handlePasswordChange = (value) => {
-    setPassword(value);
-    if (error) {
-      setError('');
+      onLoginPress({ email: email.trim(), password });
     }
   };
 
@@ -115,93 +108,56 @@ export default function LoginScreen({
 
               {/* Login Form Card */}
               <View style={[theme.commonStyles.card, styles.formCard]}>
-                {error ? (
-                  <View style={styles.errorBanner} accessibilityRole="alert">
-                    <View style={styles.errorDot} />
-                    <Text style={styles.errorText}>{error}</Text>
-                  </View>
-                ) : null}
+                <AppTextInput
+                  label="Email"
+                  value={email}
+                  onChangeText={(value) => {
+                    setEmail(value);
+                    markTouched('email');
+                  }}
+                  onBlur={() => markTouched('email')}
+                  placeholder="name@laboratory.org"
+                  keyboardType="email-address"
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="email"
+                  textContentType="emailAddress"
+                  returnKeyType="next"
+                  onSubmitEditing={() => passwordInputRef.current?.focus()}
+                  blurOnSubmit={false}
+                  accessibilityLabel="Email address"
+                  error={touched.email ? errors.email : ''}
+                />
 
-                {/* Email Field */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>Email</Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      focusedField === 'email' && styles.inputFocused,
-                    ]}
-                    value={email}
-                    onChangeText={handleEmailChange}
-                    onFocus={() => setFocusedField('email')}
-                    onBlur={() => setFocusedField(null)}
-                    placeholder="name@laboratory.org"
-                    placeholderTextColor={colors.placeholder}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    autoCorrect={false}
-                    autoComplete="email"
-                    textContentType="emailAddress"
-                    returnKeyType="next"
-                    onSubmitEditing={() => passwordInputRef.current?.focus()}
-                    blurOnSubmit={false}
-                    accessibilityLabel="Email address"
-                  />
-                </View>
+                <AppTextInput
+                  ref={passwordInputRef}
+                  label="Password"
+                  value={password}
+                  onChangeText={(value) => {
+                    setPassword(value);
+                    markTouched('password');
+                  }}
+                  onBlur={() => markTouched('password')}
+                  placeholder="Enter your password"
+                  secureTextEntry
+                  showPasswordToggle
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                  autoComplete="password"
+                  textContentType="password"
+                  returnKeyType="done"
+                  onSubmitEditing={handleLogin}
+                  accessibilityLabel="Password"
+                  helperText={`Minimum ${MIN_PASSWORD_LENGTH} characters`}
+                  error={touched.password ? errors.password : ''}
+                />
 
-                {/* Password Field with Show / Hide Toggle */}
-                <View style={styles.fieldGroup}>
-                  <Text style={styles.label}>Password</Text>
-                  <View
-                    style={[
-                      styles.passwordWrapper,
-                      focusedField === 'password' && styles.inputFocused,
-                    ]}
-                  >
-                    <TextInput
-                      ref={passwordInputRef}
-                      style={styles.passwordInput}
-                      value={password}
-                      onChangeText={handlePasswordChange}
-                      onFocus={() => setFocusedField('password')}
-                      onBlur={() => setFocusedField(null)}
-                      placeholder="Enter your password"
-                      placeholderTextColor={colors.placeholder}
-                      secureTextEntry={!showPassword}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      autoComplete="password"
-                      textContentType="password"
-                      returnKeyType="done"
-                      onSubmitEditing={handleLogin}
-                      accessibilityLabel="Password"
-                    />
-                    <TouchableOpacity
-                      style={styles.toggleButton}
-                      onPress={() => setShowPassword((prev) => !prev)}
-                      activeOpacity={0.7}
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        showPassword ? 'Hide password' : 'Show password'
-                      }
-                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    >
-                      <Text style={styles.toggleText}>
-                        {showPassword ? 'Hide' : 'Show'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-
-                {/* Login Button */}
-                <TouchableOpacity
-                  style={[theme.commonStyles.buttonPrimary, styles.loginButton]}
+                <AppButton
+                  title="Login"
                   onPress={handleLogin}
-                  activeOpacity={0.85}
-                  accessibilityRole="button"
-                  accessibilityLabel="Login"
-                >
-                  <Text style={styles.loginButtonText}>Login</Text>
-                </TouchableOpacity>
+                  disabled={!isValid}
+                  style={styles.loginButton}
+                />
               </View>
 
               {/* Register Link */}
@@ -323,90 +279,8 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.xl,
     ...shadows.md,
   },
-  errorBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: colors.dangerSoft,
-    borderColor: colors.dangerBorder,
-    borderWidth: borders.thin,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    marginBottom: spacing.base,
-  },
-  errorDot: {
-    width: 7,
-    height: 7,
-    borderRadius: borderRadius.full,
-    backgroundColor: colors.danger,
-    marginRight: spacing.sm,
-  },
-  errorText: {
-    flex: 1,
-    fontSize: fontSizes.sm,
-    fontWeight: fontWeights.medium,
-    color: colors.danger,
-  },
-  fieldGroup: {
-    marginBottom: spacing.base,
-  },
-  label: {
-    ...typography.label,
-    marginBottom: spacing.xs + 2,
-  },
-  input: {
-    height: layout.inputHeight,
-    backgroundColor: colors.surface,
-    borderWidth: borders.thin,
-    borderColor: colors.borderStrong,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: spacing.md,
-    fontSize: fontSizes.base,
-    color: colors.text,
-  },
-  passwordWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: layout.inputHeight,
-    backgroundColor: colors.surface,
-    borderWidth: borders.thin,
-    borderColor: colors.borderStrong,
-    borderRadius: borderRadius.md,
-    paddingLeft: spacing.md,
-    paddingRight: spacing.xs,
-  },
-  passwordInput: {
-    flex: 1,
-    height: '100%',
-    fontSize: fontSizes.base,
-    color: colors.text,
-    paddingVertical: 0,
-  },
-  inputFocused: {
-    borderColor: colors.borderFocus,
-    borderWidth: borders.medium,
-  },
-  toggleButton: {
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.xs + 2,
-    borderRadius: borderRadius.sm,
-    backgroundColor: colors.primarySoft,
-    marginLeft: spacing.sm,
-  },
-  toggleText: {
-    fontSize: fontSizes.xs,
-    fontWeight: fontWeights.semibold,
-    color: colors.primary,
-  },
   loginButton: {
-    width: '100%',
-    height: 52,
     marginTop: spacing.sm,
-    ...shadows.sm,
-  },
-  loginButtonText: {
-    ...typography.button,
-    color: colors.textInverse,
   },
   registerRow: {
     alignItems: 'center',
