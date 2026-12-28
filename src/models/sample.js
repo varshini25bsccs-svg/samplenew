@@ -63,7 +63,21 @@ export const RESULT_VERIFICATION_STATUSES = {
   PENDING: 'Pending Verification',
   VERIFIED: 'Verified',
   RETURNED: 'Returned for Correction',
+  REJECTED: 'Rejected',
 };
+
+export const REPORT_DELIVERY_STATUSES = {
+  PENDING: 'Ready for Delivery',
+  DELIVERED: 'Delivered',
+};
+
+export const AUTHORIZED_PUBLISHER_ROLES = [
+  'pathologist',
+  'admin',
+  'lab technician',
+  'supervisor',
+  'lab manager',
+];
 
 export const SAMPLE_PRIORITIES = {
   ROUTINE: 'Routine',
@@ -122,6 +136,85 @@ export function isEligibleForReportDelivery(sample) {
       sample.testResult.verificationStatus ===
         RESULT_VERIFICATION_STATUSES.VERIFIED
   );
+}
+
+export function isPatientRole(user) {
+  if (!user || !user.role) {
+    return false;
+  }
+  return String(user.role).trim().toLowerCase().includes('patient');
+}
+
+export function isAuthorizedToPublishReport(user) {
+  if (!user || !user.role || isPatientRole(user)) {
+    return false;
+  }
+  const normalizedRole = String(user.role).trim().toLowerCase();
+  return AUTHORIZED_PUBLISHER_ROLES.some((allowed) =>
+    normalizedRole.includes(allowed)
+  );
+}
+
+/**
+ * Ensures a patient can ONLY access their own verified, delivered reports.
+ * Pending, returned, or rejected results are strictly denied.
+ */
+export function canPatientAccessReport(sample, user) {
+  if (!sample || !user || !isEligibleForReportDelivery(sample)) {
+    return false;
+  }
+
+  const delivery = sample.reportDelivery;
+  if (
+    !delivery ||
+    delivery.deliveryStatus !== REPORT_DELIVERY_STATUSES.DELIVERED
+  ) {
+    return false;
+  }
+
+  const userId = String(user.id || '').trim().toLowerCase();
+  const userEmail = String(user.email || '').trim().toLowerCase();
+  const userName = String(user.name || '').trim().toLowerCase();
+
+  const targetAccountId = String(delivery.patientAccountId || '')
+    .trim()
+    .toLowerCase();
+  const targetEmail = String(delivery.patientEmail || '').trim().toLowerCase();
+
+  if (userId && targetAccountId && userId === targetAccountId) {
+    return true;
+  }
+  if (userEmail && targetEmail && userEmail === targetEmail) {
+    return true;
+  }
+  if (
+    userName &&
+    targetAccountId &&
+    String(sample.patientReference || '').toLowerCase().startsWith(targetAccountId) &&
+    String(sample.patientReference || '').toLowerCase().includes(userName)
+  ) {
+    return true;
+  }
+
+  return false;
+}
+
+/**
+ * Returns only the reports a given user is authorised to view:
+ * - Patients: exclusively their own Verified + Delivered reports.
+ * - Lab staff: Verified reports eligible for publishing / delivery tracking.
+ * Pending, returned, and rejected results are never included.
+ */
+export function getVisibleReportsForUser(samples = [], user = null) {
+  if (!Array.isArray(samples) || !user) {
+    return [];
+  }
+
+  if (isPatientRole(user)) {
+    return samples.filter((sample) => canPatientAccessReport(sample, user));
+  }
+
+  return samples.filter((sample) => isEligibleForReportDelivery(sample));
 }
 
 export function getStatusForStage(stage) {
@@ -281,7 +374,9 @@ export default {
   ALLOWED_STAGE_TRANSITIONS,
   AUTHORIZED_STAGE_ROLES,
   AUTHORIZED_REVIEWER_ROLES,
+  AUTHORIZED_PUBLISHER_ROLES,
   RESULT_VERIFICATION_STATUSES,
+  REPORT_DELIVERY_STATUSES,
   SAMPLE_PRIORITIES,
   SAMPLE_STATUSES,
   SAMPLE_PRIORITY_LIST,
@@ -292,6 +387,10 @@ export default {
   isAuthorizedToUpdateStage,
   isAuthorizedReviewer,
   isEligibleForReportDelivery,
+  isPatientRole,
+  isAuthorizedToPublishReport,
+  canPatientAccessReport,
+  getVisibleReportsForUser,
   getStatusForStage,
   buildInitialStageHistory,
   createSample,

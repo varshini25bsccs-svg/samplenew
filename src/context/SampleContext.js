@@ -16,8 +16,10 @@ import {
   getNextAllowedStages,
   getStatusForStage,
   isAuthorizedReviewer,
+  isAuthorizedToPublishReport,
   isAuthorizedToUpdateStage,
   isEligibleForReportDelivery,
+  REPORT_DELIVERY_STATUSES,
   RESULT_VERIFICATION_STATUSES,
   SAMPLE_PRIORITIES,
   SAMPLE_STAGES,
@@ -675,6 +677,101 @@ export function SampleProvider({ children }) {
     [user, persistSamples]
   );
 
+  const publishReport = useCallback(
+    (
+      sampleId,
+      { patientAccountId = '', patientEmail = '', patientName = '' } = {},
+      publisherUser
+    ) => {
+      const activePublisher = publisherUser || user;
+      const currentSamples = samplesRef.current;
+      const targetIndex = currentSamples.findIndex(
+        (s) => s.sampleId === sampleId
+      );
+
+      if (targetIndex === -1) {
+        return { success: false, error: 'Sample Not Found' };
+      }
+
+      if (!isAuthorizedToPublishReport(activePublisher)) {
+        return {
+          success: false,
+          error: 'Only authorised laboratory staff can publish verified reports.',
+        };
+      }
+
+      const currentSample = currentSamples[targetIndex];
+      if (!isEligibleForReportDelivery(currentSample)) {
+        return {
+          success: false,
+          error:
+            'Pending or rejected results must never be delivered as verified reports.',
+        };
+      }
+
+      const normalizedAccountId = String(patientAccountId || '').trim();
+      const normalizedEmail = String(patientEmail || '').trim().toLowerCase();
+
+      if (!normalizedAccountId && !normalizedEmail) {
+        return {
+          success: false,
+          error: 'Enter the target patient account ID or email address.',
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const publisherName =
+        activePublisher?.name || activePublisher?.email || 'Lab Staff';
+      const publisherRole = activePublisher?.role || 'Laboratory Staff';
+
+      const reportDelivery = {
+        reportStatus: RESULT_VERIFICATION_STATUSES.VERIFIED,
+        deliveryStatus: REPORT_DELIVERY_STATUSES.DELIVERED,
+        verificationDate: currentSample.testResult?.verifiedAt || nowIso,
+        deliveryDate: nowIso,
+        patientAccountId: normalizedAccountId,
+        patientEmail: normalizedEmail,
+        patientName: String(patientName || '').trim(),
+        publishedById: activePublisher?.id || 'system',
+        publishedByName: publisherName,
+        publishedByRole: publisherRole,
+      };
+
+      const existingHistory = Array.isArray(currentSample.stageHistory)
+        ? currentSample.stageHistory
+        : [];
+
+      const updatedSample = {
+        ...currentSample,
+        currentStage: SAMPLE_STAGES.REPORT_DELIVERED,
+        sampleStatus: SAMPLE_STAGES.REPORT_DELIVERED,
+        reportDelivery,
+        reportDeliveryEligible: true,
+        stageHistory: [
+          ...existingHistory,
+          {
+            stage: SAMPLE_STAGES.REPORT_DELIVERED,
+            previousStage: currentSample.currentStage,
+            timestamp: nowIso,
+            staffName: publisherName,
+            staffRole: publisherRole,
+            note: `Verified report published to patient account (${
+              normalizedEmail || normalizedAccountId
+            }).`,
+          },
+        ],
+      };
+
+      const nextSamples = currentSamples.map((item, idx) =>
+        idx === targetIndex ? updatedSample : item
+      );
+      persistSamples(nextSamples);
+
+      return { success: true, sample: updatedSample, reportDelivery };
+    },
+    [user, persistSamples]
+  );
+
   const value = useMemo(
     () => ({
       samples,
@@ -689,6 +786,7 @@ export function SampleProvider({ children }) {
       updateSampleStage,
       saveTestResult,
       verifyTestResult,
+      publishReport,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,
@@ -709,6 +807,7 @@ export function SampleProvider({ children }) {
       updateSampleStage,
       saveTestResult,
       verifyTestResult,
+      publishReport,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,

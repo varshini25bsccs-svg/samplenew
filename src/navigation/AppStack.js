@@ -4,6 +4,7 @@ import AddSampleScreen from '../screens/AddSampleScreen';
 import BarcodeScannerScreen from '../screens/BarcodeScannerScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import DelayedAlertsScreen from '../screens/DelayedAlertsScreen';
+import ReportsScreen from '../screens/ReportsScreen';
 import ResultEntryScreen from '../screens/ResultEntryScreen';
 import ResultVerificationScreen from '../screens/ResultVerificationScreen';
 import SampleDetailsScreen from '../screens/SampleDetailsScreen';
@@ -84,6 +85,12 @@ export default function AppStack({ user, onLogout }) {
         name="DelayedAlerts"
         component={DelayedAlertsScreen}
         options={{ title: 'Delayed Sample Alerts' }}
+      />
+
+      <Stack.Screen
+        name="Reports"
+        component={ReportsScreen}
+        options={{ title: 'Verified Reports' }}
       />
 
       <Stack.Screen
