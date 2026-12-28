@@ -1,0 +1,142 @@
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
+import {
+  createSample,
+  SAMPLE_PRIORITIES,
+  SAMPLE_STAGES,
+} from '../models/sample';
+import { SAMPLE_DATA } from '../utils/sampleData';
+
+const PRIORITY_TURNAROUND_HOURS = {
+  [SAMPLE_PRIORITIES.STAT]: 2,
+  [SAMPLE_PRIORITIES.URGENT]: 4,
+  [SAMPLE_PRIORITIES.ROUTINE]: 6,
+};
+
+function getNextSequenceNumber(existingSamples) {
+  let maxNumber = 1000;
+
+  for (const sample of existingSamples) {
+    const match = String(sample.sampleId || '').match(/(\d+)$/);
+    if (match) {
+      const numeric = parseInt(match[1], 10);
+      if (!Number.isNaN(numeric) && numeric > maxNumber) {
+        maxNumber = numeric;
+      }
+    }
+  }
+
+  return maxNumber + 1;
+}
+
+export function generateUniqueSampleId(existingSamples = []) {
+  const year = new Date().getFullYear();
+  const existingIds = new Set(existingSamples.map((s) => s.sampleId));
+  let sequence = getNextSequenceNumber(existingSamples);
+  let candidate = `LAB-${year}-${sequence}`;
+
+  while (existingIds.has(candidate)) {
+    sequence += 1;
+    candidate = `LAB-${year}-${sequence}`;
+  }
+
+  return candidate;
+}
+
+export function generateUniqueBarcode(existingSamples = []) {
+  const existingBarcodes = new Set(existingSamples.map((s) => s.barcodeNumber));
+  let sequence = getNextSequenceNumber(existingSamples);
+  let candidate = `890123450${String(sequence).padStart(4, '0')}`;
+
+  while (existingBarcodes.has(candidate)) {
+    sequence += 1;
+    candidate = `890123450${String(sequence).padStart(4, '0')}`;
+  }
+
+  return candidate;
+}
+
+const SampleContext = createContext(null);
+
+export function SampleProvider({ children }) {
+  const [samples, setSamples] = useState(SAMPLE_DATA);
+  const samplesRef = useRef(samples);
+  samplesRef.current = samples;
+
+  const addSample = useCallback(
+    ({
+      patientReference,
+      testType,
+      collectionDate,
+      priority = SAMPLE_PRIORITIES.ROUTINE,
+      notes = '',
+    }) => {
+      const currentSamples = samplesRef.current;
+      const now = new Date();
+      const sampleId = generateUniqueSampleId(currentSamples);
+      const barcodeNumber = generateUniqueBarcode(currentSamples);
+      const turnaroundHours =
+        PRIORITY_TURNAROUND_HOURS[priority] ||
+        PRIORITY_TURNAROUND_HOURS[SAMPLE_PRIORITIES.ROUTINE];
+      const expectedCompletion = new Date(
+        now.getTime() + turnaroundHours * 60 * 60 * 1000
+      );
+
+      const createdRecord = createSample({
+        sampleId,
+        barcodeNumber,
+        patientReference: String(patientReference).trim(),
+        testType: String(testType).trim(),
+        collectionDate: String(collectionDate).trim(),
+        receivedDate: now.toISOString(),
+        currentStage: SAMPLE_STAGES.RECEIVED,
+        priority,
+        expectedCompletionTime: expectedCompletion.toISOString(),
+        sampleStatus: 'Registered',
+        notes: String(notes || '').trim(),
+        createdDate: now.toISOString(),
+      });
+
+      const nextSamples = [createdRecord, ...currentSamples];
+      samplesRef.current = nextSamples;
+      setSamples(nextSamples);
+
+      return createdRecord;
+    },
+    []
+  );
+
+  const getSampleById = useCallback(
+    (sampleId) => samples.find((s) => s.sampleId === sampleId) || null,
+    [samples]
+  );
+
+  const value = useMemo(
+    () => ({
+      samples,
+      addSample,
+      getSampleById,
+    }),
+    [samples, addSample, getSampleById]
+  );
+
+  return (
+    <SampleContext.Provider value={value}>{children}</SampleContext.Provider>
+  );
+}
+
+export function useSamples() {
+  const context = useContext(SampleContext);
+  if (!context) {
+    throw new Error('useSamples must be used within a SampleProvider.');
+  }
+  return context;
+}
+
+export default SampleContext;

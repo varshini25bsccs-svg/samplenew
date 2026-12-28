@@ -56,6 +56,7 @@ export function createSample({
   priority = SAMPLE_PRIORITIES.ROUTINE,
   expectedCompletionTime,
   sampleStatus = SAMPLE_STATUSES.IN_PROGRESS,
+  notes = '',
   createdDate = new Date().toISOString(),
 }) {
   return {
@@ -69,6 +70,7 @@ export function createSample({
     priority,
     expectedCompletionTime,
     sampleStatus,
+    notes,
     createdDate,
   };
 }

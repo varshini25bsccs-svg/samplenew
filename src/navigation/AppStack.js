@@ -1,5 +1,6 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import AddSampleScreen from '../screens/AddSampleScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import SamplesListScreen from '../screens/SamplesListScreen';
 import SamplesScreen from '../screens/SamplesScreen';
@@ -46,6 +47,12 @@ export default function AppStack({ user, onLogout }) {
         options={({ route }) => ({
           title: route.params?.title || 'Registered Samples',
         })}
+      />
+
+      <Stack.Screen
+        name="AddSample"
+        component={AddSampleScreen}
+        options={{ title: 'Register New Sample' }}
       />
 
       <Stack.Screen

@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import {
   FlatList,
+  ScrollView,
   StatusBar,
   StyleSheet,
   Text,
@@ -8,8 +9,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import SampleCard from '../components/SampleCard';
-import { SAMPLE_DATA } from '../utils/sampleData';
+import SampleCard, { getStatusStyle, STATUS_STYLES } from '../components/SampleCard';
+import { useSamples } from '../context/SampleContext';
 import {
   borderRadius,
   borders,
@@ -21,6 +22,15 @@ import {
   spacing,
   typography,
 } from '../theme/theme';
+
+const STATUS_FILTER_OPTIONS = [
+  'All',
+  'Registered',
+  'Processing',
+  'Delayed',
+  'Awaiting Verification',
+  'Report Delivered',
+];
 
 function matchesSearchQuery(sample, rawQuery) {
   const query = rawQuery.trim().toLowerCase();
@@ -39,45 +49,72 @@ function matchesSearchQuery(sample, rawQuery) {
   );
 }
 
+function getInitialStatusFilter(routeFilter) {
+  if (!routeFilter || routeFilter === 'all') {
+    return 'All';
+  }
+  if (routeFilter === 'processing') {
+    return 'Processing';
+  }
+  if (routeFilter === 'delayed') {
+    return 'Delayed';
+  }
+  if (routeFilter === 'completed') {
+    return 'Report Delivered';
+  }
+  return 'All';
+}
+
 export default function SamplesScreen({
   navigation,
   route,
-  samples = SAMPLE_DATA,
+  samples: samplesProp,
   onSamplePress,
+  onAddSamplePress,
 }) {
+  const { samples: contextSamples } = useSamples();
+  const samples = samplesProp ?? contextSamples;
+
   const [searchQuery, setSearchQuery] = useState('');
   const [isSearchFocused, setIsSearchFocused] = useState(false);
+  const [selectedStatus, setSelectedStatus] = useState(() =>
+    getInitialStatusFilter(route?.params?.filter)
+  );
+  const [selectedTestType, setSelectedTestType] = useState('All');
 
-  const statusFilter = route?.params?.filter || 'all';
+  const testTypeOptions = useMemo(() => {
+    const uniqueTypes = Array.from(
+      new Set(samples.map((item) => item.testType).filter(Boolean))
+    );
+    return ['All', ...uniqueTypes];
+  }, [samples]);
 
   const filteredSamples = useMemo(() => {
     return samples.filter((sample) => {
-      if (statusFilter !== 'all') {
-        const normalizedStatus = String(sample.sampleStatus || '')
-          .trim()
-          .toLowerCase();
-        if (
-          statusFilter === 'processing' &&
-          normalizedStatus !== 'in progress' &&
-          normalizedStatus !== 'processing'
-        ) {
-          return false;
-        }
-        if (statusFilter === 'delayed' && normalizedStatus !== 'delayed') {
-          return false;
-        }
-        if (
-          statusFilter === 'completed' &&
-          normalizedStatus !== 'completed' &&
-          normalizedStatus !== 'report delivered'
-        ) {
+      if (selectedStatus !== 'All') {
+        const sampleStatusLabel = getStatusStyle(sample.sampleStatus).label;
+        if (sampleStatusLabel !== selectedStatus) {
           return false;
         }
       }
 
+      if (selectedTestType !== 'All' && sample.testType !== selectedTestType) {
+        return false;
+      }
+
       return matchesSearchQuery(sample, searchQuery);
     });
-  }, [samples, statusFilter, searchQuery]);
+  }, [samples, selectedStatus, selectedTestType, searchQuery]);
+
+  const hasQuery = searchQuery.trim().length > 0;
+  const hasActiveFilters =
+    hasQuery || selectedStatus !== 'All' || selectedTestType !== 'All';
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setSelectedStatus('All');
+    setSelectedTestType('All');
+  };
 
   const handleSamplePress = (sample) => {
     if (onSamplePress) {
@@ -86,26 +123,38 @@ export default function SamplesScreen({
     }
 
     if (navigation?.navigate) {
-      navigation.navigate('SampleDetails', { sampleId: sample.sampleId, sample });
+      navigation.navigate('SampleDetails', {
+        sampleId: sample.sampleId,
+        sample,
+      });
     }
   };
 
-  const hasQuery = searchQuery.trim().length > 0;
+  const handleAddSample = () => {
+    if (onAddSamplePress) {
+      onAddSamplePress();
+      return;
+    }
+
+    if (navigation?.navigate) {
+      navigation.navigate('AddSample');
+    }
+  };
 
   return (
     <View style={styles.screen}>
       <StatusBar barStyle="dark-content" backgroundColor={colors.card} />
 
-      {/* Search Bar Header (pinned outside FlatList to preserve input focus) */}
-      <View style={styles.searchSection}>
-        <View style={styles.searchSectionInner}>
+      {/* Search & Filter Controls (pinned outside FlatList to preserve input focus) */}
+      <View style={styles.controlsSection}>
+        <View style={styles.controlsInner}>
+          {/* Search Bar */}
           <View
             style={[
               styles.searchBar,
               isSearchFocused && styles.searchBarFocused,
             ]}
           >
-            {/* Minimalist magnifying glass drawn with pure views */}
             <View style={styles.searchIcon}>
               <View style={styles.searchIconCircle} />
               <View style={styles.searchIconHandle} />
@@ -140,13 +189,118 @@ export default function SamplesScreen({
             ) : null}
           </View>
 
-          <Text style={styles.resultCount}>
-            {hasQuery
-              ? `${filteredSamples.length} ${
-                  filteredSamples.length === 1 ? 'match' : 'matches'
-                } for "${searchQuery.trim()}"`
-              : `Showing ${filteredSamples.length} of ${samples.length} registered samples`}
-          </Text>
+          {/* Status Filter Chips */}
+          <Text style={styles.filterGroupLabel}>Status</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            {STATUS_FILTER_OPTIONS.map((status) => {
+              const isSelected = selectedStatus === status;
+              const statusStyle = STATUS_STYLES[status];
+
+              return (
+                <TouchableOpacity
+                  key={status}
+                  style={[
+                    styles.filterChip,
+                    isSelected &&
+                      (statusStyle
+                        ? {
+                            backgroundColor: statusStyle.background,
+                            borderColor: statusStyle.dot,
+                          }
+                        : styles.filterChipSelectedPrimary),
+                  ]}
+                  onPress={() => setSelectedStatus(status)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter by status ${status}`}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  {statusStyle ? (
+                    <View
+                      style={[
+                        styles.chipDot,
+                        { backgroundColor: statusStyle.dot },
+                      ]}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      isSelected &&
+                        (statusStyle
+                          ? {
+                              color: statusStyle.color,
+                              fontWeight: fontWeights.semibold,
+                            }
+                          : styles.filterChipTextSelectedPrimary),
+                    ]}
+                  >
+                    {status}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Test Type Filter Chips */}
+          <Text style={styles.filterGroupLabel}>Test Type</Text>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.chipsScroll}
+            keyboardShouldPersistTaps="handled"
+          >
+            {testTypeOptions.map((testType) => {
+              const isSelected = selectedTestType === testType;
+
+              return (
+                <TouchableOpacity
+                  key={testType}
+                  style={[
+                    styles.filterChip,
+                    isSelected && styles.filterChipSelectedTeal,
+                  ]}
+                  onPress={() => setSelectedTestType(testType)}
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Filter by test type ${testType}`}
+                  accessibilityState={{ selected: isSelected }}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      isSelected && styles.filterChipTextSelectedTeal,
+                    ]}
+                  >
+                    {testType === 'All' ? 'All Tests' : testType}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+
+          {/* Result Count + Reset */}
+          <View style={styles.metaBar}>
+            <Text style={styles.resultCount}>
+              Showing {filteredSamples.length} of {samples.length} samples
+            </Text>
+
+            {hasActiveFilters ? (
+              <TouchableOpacity
+                onPress={handleResetFilters}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Reset all filters"
+              >
+                <Text style={styles.resetLink}>Reset Filters</Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
         </View>
       </View>
 
@@ -171,23 +325,35 @@ export default function SamplesScreen({
           <View style={styles.emptyCard}>
             <Text style={styles.emptyTitle}>No matching samples</Text>
             <Text style={styles.emptySubtitle}>
-              Try searching by a different Sample ID, barcode number, or patient
-              reference.
+              Adjust your search query or status and test type filters to see
+              registered specimens.
             </Text>
-            {hasQuery ? (
+            {hasActiveFilters ? (
               <TouchableOpacity
                 style={styles.resetButton}
-                onPress={() => setSearchQuery('')}
+                onPress={handleResetFilters}
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel="Clear search query"
+                accessibilityLabel="Reset filters"
               >
-                <Text style={styles.resetButtonText}>Clear Search</Text>
+                <Text style={styles.resetButtonText}>Reset Filters</Text>
               </TouchableOpacity>
             ) : null}
           </View>
         }
       />
+
+      {/* Floating Add Sample Button */}
+      <TouchableOpacity
+        style={styles.fab}
+        onPress={handleAddSample}
+        activeOpacity={0.85}
+        accessibilityRole="button"
+        accessibilityLabel="Add Sample"
+      >
+        <Text style={styles.fabPlus}>+</Text>
+        <Text style={styles.fabLabel}>Add Sample</Text>
+      </TouchableOpacity>
     </View>
   );
 }
@@ -197,7 +363,7 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background,
   },
-  searchSection: {
+  controlsSection: {
     backgroundColor: colors.card,
     borderBottomWidth: borders.thin,
     borderBottomColor: colors.border,
@@ -206,7 +372,7 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.sm + 2,
     ...shadows.xs,
   },
-  searchSectionInner: {
+  controlsInner: {
     width: '100%',
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
@@ -220,6 +386,7 @@ const styles = StyleSheet.create({
     borderColor: colors.borderStrong,
     borderRadius: borderRadius.md,
     paddingHorizontal: spacing.md,
+    marginBottom: spacing.sm + 2,
   },
   searchBarFocused: {
     backgroundColor: colors.surface,
@@ -274,21 +441,79 @@ const styles = StyleSheet.create({
     fontWeight: fontWeights.bold,
     color: colors.textSecondary,
   },
+  filterGroupLabel: {
+    ...typography.overline,
+    color: colors.mutedText,
+    marginBottom: spacing.xs,
+  },
+  chipsScroll: {
+    paddingBottom: spacing.sm,
+    paddingRight: spacing.sm,
+  },
+  filterChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.surfaceMuted,
+    borderColor: colors.borderStrong,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.pill,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs + 1,
+    marginRight: spacing.sm,
+  },
+  filterChipSelectedPrimary: {
+    backgroundColor: colors.primarySoft,
+    borderColor: colors.primary,
+  },
+  filterChipSelectedTeal: {
+    backgroundColor: colors.secondarySoft,
+    borderColor: colors.secondary,
+  },
+  chipDot: {
+    width: 6,
+    height: 6,
+    borderRadius: borderRadius.full,
+    marginRight: 5,
+  },
+  filterChipText: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.medium,
+    color: colors.textSecondary,
+  },
+  filterChipTextSelectedPrimary: {
+    color: colors.primaryDark,
+    fontWeight: fontWeights.semibold,
+  },
+  filterChipTextSelectedTeal: {
+    color: colors.secondaryDark,
+    fontWeight: fontWeights.semibold,
+  },
+  metaBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    marginTop: spacing.xxs,
+  },
   resultCount: {
     ...typography.caption,
     color: colors.mutedText,
-    marginTop: spacing.xs + 2,
+  },
+  resetLink: {
+    fontSize: fontSizes.xs,
+    fontWeight: fontWeights.semibold,
+    color: colors.primary,
   },
   listContent: {
     width: '100%',
     maxWidth: layout.maxContentWidth,
     alignSelf: 'center',
     padding: layout.screenPadding,
-    paddingBottom: spacing.xxl,
+    paddingBottom: 96,
   },
   listContentEmpty: {
     flexGrow: 1,
     justifyContent: 'center',
+    paddingBottom: 96,
   },
   emptyCard: {
     backgroundColor: colors.card,
@@ -322,5 +547,29 @@ const styles = StyleSheet.create({
     fontSize: fontSizes.sm,
     fontWeight: fontWeights.semibold,
     color: colors.primary,
+  },
+  fab: {
+    position: 'absolute',
+    right: spacing.lg,
+    bottom: spacing.xl,
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: colors.primary,
+    borderRadius: borderRadius.pill,
+    paddingHorizontal: spacing.lg,
+    height: 52,
+    ...shadows.lg,
+  },
+  fabPlus: {
+    fontSize: 22,
+    lineHeight: 24,
+    fontWeight: fontWeights.bold,
+    color: colors.textInverse,
+    marginRight: spacing.xs + 2,
+    marginTop: -1,
+  },
+  fabLabel: {
+    ...typography.button,
+    color: colors.textInverse,
   },
 });
