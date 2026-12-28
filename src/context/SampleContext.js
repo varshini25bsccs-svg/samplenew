@@ -168,11 +168,21 @@ export function SampleProvider({ children }) {
   const activeLabId = user?.laboratoryId || DEFAULT_LAB_ID;
   const activeLabName = user?.laboratoryName || DEFAULT_LAB_NAME;
 
+  // Fail closed: scope visible samples strictly to the active laboratory.
   const samples = useMemo(() => {
-    return allSamples.filter(
-      (sample) => !sample.laboratoryId || sample.laboratoryId === activeLabId
-    );
+    return allSamples.filter((sample) => sample.laboratoryId === activeLabId);
   }, [allSamples, activeLabId]);
+
+  const belongsToActiveLab = useCallback(
+    (sample, staffUser) => {
+      if (!sample || !sample.laboratoryId) {
+        return false;
+      }
+      const staffLabId = staffUser?.laboratoryId || activeLabId;
+      return sample.laboratoryId === staffLabId;
+    },
+    [activeLabId]
+  );
 
   const mySamples = useMemo(() => {
     if (!user?.id) {
@@ -339,11 +349,18 @@ export function SampleProvider({ children }) {
       }
 
       const currentSample = currentSamples[targetIndex];
+      if (!belongsToActiveLab(currentSample, user)) {
+        return {
+          success: false,
+          error: 'Access denied: sample belongs to a different laboratory.',
+        };
+      }
+
       const updatedSample = {
         ...currentSample,
         ...updates,
         sampleId: currentSample.sampleId,
-        laboratoryId: currentSample.laboratoryId || activeLabId,
+        laboratoryId: currentSample.laboratoryId,
         createdByStaffId: currentSample.createdByStaffId,
       };
 
@@ -354,7 +371,7 @@ export function SampleProvider({ children }) {
 
       return { success: true, sample: updatedSample };
     },
-    [activeLabId, persistSamples]
+    [user, belongsToActiveLab, persistSamples]
   );
 
   const updateSampleStage = useCallback(
@@ -377,6 +394,12 @@ export function SampleProvider({ children }) {
       }
 
       const currentSample = currentSamples[targetIndex];
+      if (!belongsToActiveLab(currentSample, activeStaff)) {
+        return {
+          success: false,
+          error: 'Access denied: sample belongs to a different laboratory.',
+        };
+      }
       const currentStage = currentSample.currentStage;
 
       if (!canTransitionStage(currentStage, nextStage)) {
@@ -438,7 +461,7 @@ export function SampleProvider({ children }) {
 
       return { success: true, sample: updatedSample, entry: historyEntry };
     },
-    [user, persistSamples]
+    [user, belongsToActiveLab, persistSamples]
   );
 
   const getSampleById = useCallback(
@@ -540,6 +563,12 @@ export function SampleProvider({ children }) {
       };
 
       const currentSample = currentSamples[targetIndex];
+      if (!belongsToActiveLab(currentSample, activeStaff)) {
+        return {
+          success: false,
+          error: 'Access denied: sample belongs to a different laboratory.',
+        };
+      }
       const existingHistory = Array.isArray(currentSample.stageHistory)
         ? currentSample.stageHistory
         : [];
@@ -568,7 +597,7 @@ export function SampleProvider({ children }) {
 
       return { success: true, sample: updatedSample, testResult };
     },
-    [user, persistSamples]
+    [user, belongsToActiveLab, persistSamples]
   );
 
   const verifyTestResult = useCallback(
@@ -591,6 +620,12 @@ export function SampleProvider({ children }) {
       }
 
       const currentSample = currentSamples[targetIndex];
+      if (!belongsToActiveLab(currentSample, activeReviewer)) {
+        return {
+          success: false,
+          error: 'Access denied: sample belongs to a different laboratory.',
+        };
+      }
       if (!currentSample.testResult) {
         return {
           success: false,
@@ -674,7 +709,7 @@ export function SampleProvider({ children }) {
         entry: historyEntry,
       };
     },
-    [user, persistSamples]
+    [user, belongsToActiveLab, persistSamples]
   );
 
   const publishReport = useCallback(
@@ -701,11 +736,37 @@ export function SampleProvider({ children }) {
       }
 
       const currentSample = currentSamples[targetIndex];
+      if (!belongsToActiveLab(currentSample, activePublisher)) {
+        return {
+          success: false,
+          error: 'Access denied: sample belongs to a different laboratory.',
+        };
+      }
       if (!isEligibleForReportDelivery(currentSample)) {
         return {
           success: false,
           error:
             'Pending or rejected results must never be delivered as verified reports.',
+        };
+      }
+      if (
+        currentSample.reportDelivery?.deliveryStatus ===
+        REPORT_DELIVERY_STATUSES.DELIVERED
+      ) {
+        return {
+          success: false,
+          error: 'This verified report has already been delivered to a patient.',
+        };
+      }
+      if (
+        !canTransitionStage(
+          currentSample.currentStage,
+          SAMPLE_STAGES.REPORT_DELIVERED
+        )
+      ) {
+        return {
+          success: false,
+          error: `Cannot publish report from stage "${currentSample.currentStage}". Sample must be at "Verified" stage first.`,
         };
       }
 
@@ -769,7 +830,7 @@ export function SampleProvider({ children }) {
 
       return { success: true, sample: updatedSample, reportDelivery };
     },
-    [user, persistSamples]
+    [user, belongsToActiveLab, persistSamples]
   );
 
   const value = useMemo(

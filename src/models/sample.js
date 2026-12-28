@@ -174,25 +174,17 @@ export function canPatientAccessReport(sample, user) {
 
   const userId = String(user.id || '').trim().toLowerCase();
   const userEmail = String(user.email || '').trim().toLowerCase();
-  const userName = String(user.name || '').trim().toLowerCase();
 
   const targetAccountId = String(delivery.patientAccountId || '')
     .trim()
     .toLowerCase();
   const targetEmail = String(delivery.patientEmail || '').trim().toLowerCase();
 
+  // Strictly match exact account ID or exact email address — never fuzzy name substrings.
   if (userId && targetAccountId && userId === targetAccountId) {
     return true;
   }
   if (userEmail && targetEmail && userEmail === targetEmail) {
-    return true;
-  }
-  if (
-    userName &&
-    targetAccountId &&
-    String(sample.patientReference || '').toLowerCase().startsWith(targetAccountId) &&
-    String(sample.patientReference || '').toLowerCase().includes(userName)
-  ) {
     return true;
   }
 
