@@ -164,11 +164,29 @@ export function AuthProvider({ children }) {
         }
 
         const parsedSession = JSON.parse(rawSession);
-        if (isMounted && parsedSession && parsedSession.email) {
-          setUser(sanitizeUser(parsedSession));
+        if (!parsedSession || !parsedSession.id || !parsedSession.email) {
+          await deleteSecureItem(SESSION_KEY);
+          return;
+        }
+
+        // Verify the referenced account still exists and refresh session data.
+        const storedAccount = await readAccountById(parsedSession.id);
+        if (!storedAccount) {
+          await deleteSecureItem(SESSION_KEY);
+          return;
+        }
+
+        const sessionUser = sanitizeUser(storedAccount);
+        if (isMounted) {
+          setUser(sessionUser);
         }
       } catch {
-        // Ignore corrupted session entries and fall back to signed-out state.
+        // Clear corrupted session entries and fall back to signed-out state.
+        try {
+          await deleteSecureItem(SESSION_KEY);
+        } catch {
+          // Ignore cleanup errors.
+        }
       } finally {
         if (isMounted) {
           setIsLoading(false);
