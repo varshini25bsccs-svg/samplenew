@@ -238,9 +238,8 @@ export default function ReportsScreen({ navigation }) {
   };
 
   const handleViewDetails = (sample) => {
-    navigation?.navigate('SampleDetails', {
+    navigation?.navigate('PatientReports', {
       sampleId: sample.sampleId,
-      sample,
     });
   };
 
