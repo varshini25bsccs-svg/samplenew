@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import AddSampleScreen from '../screens/AddSampleScreen';
 import BarcodeScannerScreen from '../screens/BarcodeScannerScreen';
 import DashboardScreen from '../screens/DashboardScreen';
+import DelayedAlertsScreen from '../screens/DelayedAlertsScreen';
 import ResultEntryScreen from '../screens/ResultEntryScreen';
 import ResultVerificationScreen from '../screens/ResultVerificationScreen';
 import SampleDetailsScreen from '../screens/SampleDetailsScreen';
@@ -77,6 +78,12 @@ export default function AppStack({ user, onLogout }) {
         name="ResultVerification"
         component={ResultVerificationScreen}
         options={{ title: 'Result Verification' }}
+      />
+
+      <Stack.Screen
+        name="DelayedAlerts"
+        component={DelayedAlertsScreen}
+        options={{ title: 'Delayed Sample Alerts' }}
       />
 
       <Stack.Screen

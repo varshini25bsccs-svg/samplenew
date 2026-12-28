@@ -7,6 +7,7 @@ import React, {
   useRef,
   useState,
 } from 'react';
+import { Alert } from 'react-native';
 import {
   canTransitionStage,
   createSample,
@@ -21,6 +22,12 @@ import {
   SAMPLE_PRIORITIES,
   SAMPLE_STAGES,
 } from '../models/sample';
+import {
+  findNewDelayAlerts,
+  getDelayedSamples,
+  loadSeenDelayAlertKeys,
+  saveSeenDelayAlertKeys,
+} from '../services/delayAlertService';
 import {
   loadAllSamples,
   saveAllSamples,
@@ -83,9 +90,16 @@ export function SampleProvider({ children }) {
   const { user } = useAuth();
   const [allSamples, setAllSamples] = useState([]);
   const [isLoadingSamples, setIsLoadingSamples] = useState(true);
+  const [seenDelayKeys, setSeenDelayKeys] = useState(() => new Set());
+  const [unacknowledgedDelayKeys, setUnacknowledgedDelayKeys] = useState(
+    () => new Set()
+  );
+  const [delayTick, setDelayTick] = useState(() => Date.now());
 
   const samplesRef = useRef([]);
   samplesRef.current = allSamples;
+  const seenDelayKeysRef = useRef(new Set());
+  const alertsHydratedRef = useRef(false);
 
   const persistSamples = useCallback((nextSamples) => {
     samplesRef.current = nextSamples;
@@ -121,6 +135,33 @@ export function SampleProvider({ children }) {
     refreshSamples();
   }, [refreshSamples]);
 
+  // Restore previously notified delay event keys so duplicate alerts never re-fire.
+  useEffect(() => {
+    let active = true;
+    loadSeenDelayAlertKeys().then((keys) => {
+      if (!active) {
+        return;
+      }
+      const nextSet = new Set(keys);
+      seenDelayKeysRef.current = nextSet;
+      setSeenDelayKeys(nextSet);
+      alertsHydratedRef.current = true;
+    });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Periodically recalculate overdue samples while the app is open.
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setDelayTick(Date.now());
+    }, 60 * 1000);
+
+    return () => clearInterval(interval);
+  }, []);
+
   // Scope visible samples to the signed-in staff member's laboratory.
   const activeLabId = user?.laboratoryId || DEFAULT_LAB_ID;
   const activeLabName = user?.laboratoryName || DEFAULT_LAB_NAME;
@@ -137,6 +178,85 @@ export function SampleProvider({ children }) {
     }
     return samples.filter((sample) => sample.createdByStaffId === user.id);
   }, [samples, user?.id]);
+
+  const delayedSamples = useMemo(
+    () => getDelayedSamples(samples, new Date(delayTick)),
+    [samples, delayTick]
+  );
+
+  const checkForDelayedSamples = useCallback(() => {
+    setDelayTick(Date.now());
+  }, []);
+
+  const acknowledgeDelayAlert = useCallback((eventKey) => {
+    if (!eventKey) {
+      return;
+    }
+
+    setUnacknowledgedDelayKeys((prev) => {
+      const next = new Set(prev);
+      next.delete(eventKey);
+      return next;
+    });
+
+    setSeenDelayKeys((prev) => {
+      const next = new Set(prev);
+      next.add(eventKey);
+      seenDelayKeysRef.current = next;
+      saveSeenDelayAlertKeys(Array.from(next)).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  // Notify signed-in staff once per unique delay event (no duplicate alerts).
+  useEffect(() => {
+    if (!user || isLoadingSamples || !alertsHydratedRef.current) {
+      return;
+    }
+
+    const newlyDelayed = findNewDelayAlerts(
+      delayedSamples,
+      seenDelayKeysRef.current
+    );
+
+    if (newlyDelayed.length === 0) {
+      return;
+    }
+
+    const nextSeen = new Set(seenDelayKeysRef.current);
+    for (const item of newlyDelayed) {
+      nextSeen.add(item.delayEventKey);
+    }
+
+    seenDelayKeysRef.current = nextSeen;
+    setSeenDelayKeys(nextSeen);
+    setUnacknowledgedDelayKeys((prev) => {
+      const nextUnack = new Set(prev);
+      for (const item of newlyDelayed) {
+        nextUnack.add(item.delayEventKey);
+      }
+      return nextUnack;
+    });
+    saveSeenDelayAlertKeys(Array.from(nextSeen)).catch(() => {});
+
+    const preview = newlyDelayed
+      .slice(0, 3)
+      .map((s) => `• ${s.sampleId} (${s.testType}) — Overdue by ${s.delayDuration}`)
+      .join('\n');
+
+    const extra =
+      newlyDelayed.length > 3
+        ? `\n+ ${newlyDelayed.length - 3} more delayed sample(s)`
+        : '';
+
+    Alert.alert(
+      newlyDelayed.length === 1
+        ? 'Delayed Sample Alert'
+        : `${newlyDelayed.length} Delayed Sample Alerts`,
+      `${preview}${extra}`,
+      [{ text: 'OK' }]
+    );
+  }, [user, isLoadingSamples, delayedSamples]);
 
   const addSample = useCallback(
     (
@@ -560,6 +680,9 @@ export function SampleProvider({ children }) {
       samples,
       allSamples,
       mySamples,
+      delayedSamples,
+      unacknowledgedDelayKeys,
+      seenDelayKeys,
       isLoadingSamples,
       addSample,
       updateSample,
@@ -570,11 +693,16 @@ export function SampleProvider({ children }) {
       getSampleByBarcodeOrId,
       searchSamples,
       refreshSamples,
+      checkForDelayedSamples,
+      acknowledgeDelayAlert,
     }),
     [
       samples,
       allSamples,
       mySamples,
+      delayedSamples,
+      unacknowledgedDelayKeys,
+      seenDelayKeys,
       isLoadingSamples,
       addSample,
       updateSample,
@@ -585,6 +713,8 @@ export function SampleProvider({ children }) {
       getSampleByBarcodeOrId,
       searchSamples,
       refreshSamples,
+      checkForDelayedSamples,
+      acknowledgeDelayAlert,
     ]
   );
 

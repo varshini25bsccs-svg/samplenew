@@ -8,8 +8,8 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
+import { useSamples } from '../context/SampleContext';
 import {
-  filterSamples,
   getSampleCounts,
   MOCK_SAMPLES,
 } from '../data/mockSamples';
@@ -96,15 +96,12 @@ function MetricCardIcon({ variant, color }) {
 }
 
 export default function DashboardScreen({ navigation, user, onLogout }) {
+  const { delayedSamples } = useSamples();
   const staffName = user?.name || user?.email?.split('@')[0] || 'Lab Staff';
   const staffRole = user?.role || 'Laboratory Staff';
 
   const todayLabel = useMemo(() => formatTodayDate(), []);
   const counts = useMemo(() => getSampleCounts(MOCK_SAMPLES), []);
-  const delayedSamples = useMemo(
-    () => filterSamples(MOCK_SAMPLES, 'delayed'),
-    []
-  );
 
   const dashboardCards = [
     {
@@ -133,7 +130,7 @@ export default function DashboardScreen({ navigation, user, onLogout }) {
       key: 'delayed',
       title: 'Delayed Samples',
       shortLabel: 'Needs action',
-      value: counts.delayed,
+      value: delayedSamples.length,
       filter: 'delayed',
       screenTitle: 'Delayed Samples',
       color: colors.danger,
@@ -154,6 +151,10 @@ export default function DashboardScreen({ navigation, user, onLogout }) {
   ];
 
   const handleOpenSection = (filter, title) => {
+    if (filter === 'delayed') {
+      navigation?.navigate('DelayedAlerts');
+      return;
+    }
     navigation?.navigate('SamplesList', { filter, title });
   };
 
@@ -287,28 +288,33 @@ export default function DashboardScreen({ navigation, user, onLogout }) {
               </TouchableOpacity>
             </View>
 
-            {delayedSamples.map((sample) => (
+            {delayedSamples.slice(0, 3).map((sample) => (
               <TouchableOpacity
-                key={sample.id}
+                key={sample.sampleId}
                 style={styles.alertRowCard}
-                onPress={() => handleOpenSection('delayed', 'Delayed Samples')}
+                onPress={() =>
+                  navigation?.navigate('SampleDetails', {
+                    sampleId: sample.sampleId,
+                    sample,
+                  })
+                }
                 activeOpacity={0.8}
                 accessibilityRole="button"
-                accessibilityLabel={`Delayed sample ${sample.id}, ${sample.testName}`}
+                accessibilityLabel={`Delayed sample ${sample.sampleId}, ${sample.testType}, overdue by ${sample.delayDuration}`}
               >
                 <View style={styles.alertIndicator} />
                 <View style={styles.alertBody}>
                   <View style={styles.alertTitleRow}>
-                    <Text style={styles.alertSampleId}>{sample.id}</Text>
+                    <Text style={styles.alertSampleId}>{sample.sampleId}</Text>
                     <View style={styles.priorityTag}>
                       <Text style={styles.priorityTagText}>
-                        {sample.priority.toUpperCase()}
+                        OVERDUE {sample.delayDuration}
                       </Text>
                     </View>
                   </View>
-                  <Text style={styles.alertTestName}>{sample.testName}</Text>
+                  <Text style={styles.alertTestName}>{sample.testType}</Text>
                   <Text style={styles.alertMeta}>
-                    {sample.patientName} · Due {sample.dueAt}
+                    Stage: {sample.currentStage}
                   </Text>
                 </View>
               </TouchableOpacity>
