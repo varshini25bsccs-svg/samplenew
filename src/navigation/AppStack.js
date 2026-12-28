@@ -1,6 +1,7 @@
 import React from 'react';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import DashboardScreen from '../screens/DashboardScreen';
+import SamplesListScreen from '../screens/SamplesListScreen';
 import { colors, fontSizes, fontWeights } from '../theme/theme';
 
 const Stack = createNativeStackNavigator();
@@ -37,6 +38,14 @@ export default function AppStack({ user, onLogout }) {
           />
         )}
       </Stack.Screen>
+
+      <Stack.Screen
+        name="SamplesList"
+        component={SamplesListScreen}
+        options={({ route }) => ({
+          title: route.params?.title || 'Samples',
+        })}
+      />
     </Stack.Navigator>
   );
 }
