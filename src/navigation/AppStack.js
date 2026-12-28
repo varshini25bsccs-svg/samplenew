@@ -4,6 +4,7 @@ import AddSampleScreen from '../screens/AddSampleScreen';
 import BarcodeScannerScreen from '../screens/BarcodeScannerScreen';
 import DashboardScreen from '../screens/DashboardScreen';
 import ResultEntryScreen from '../screens/ResultEntryScreen';
+import ResultVerificationScreen from '../screens/ResultVerificationScreen';
 import SampleDetailsScreen from '../screens/SampleDetailsScreen';
 import SamplesListScreen from '../screens/SamplesListScreen';
 import SamplesScreen from '../screens/SamplesScreen';
@@ -70,6 +71,12 @@ export default function AppStack({ user, onLogout }) {
         name="ResultEntry"
         component={ResultEntryScreen}
         options={{ title: 'Test Result Entry' }}
+      />
+
+      <Stack.Screen
+        name="ResultVerification"
+        component={ResultVerificationScreen}
+        options={{ title: 'Result Verification' }}
       />
 
       <Stack.Screen

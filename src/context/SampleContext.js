@@ -14,7 +14,10 @@ import {
   DEFAULT_LAB_NAME,
   getNextAllowedStages,
   getStatusForStage,
+  isAuthorizedReviewer,
   isAuthorizedToUpdateStage,
+  isEligibleForReportDelivery,
+  RESULT_VERIFICATION_STATUSES,
   SAMPLE_PRIORITIES,
   SAMPLE_STAGES,
 } from '../models/sample';
@@ -269,6 +272,17 @@ export function SampleProvider({ children }) {
         };
       }
 
+      if (
+        nextStage === SAMPLE_STAGES.REPORT_DELIVERED &&
+        !isEligibleForReportDelivery(currentSample)
+      ) {
+        return {
+          success: false,
+          error:
+            'Only verified results are eligible for patient report delivery.',
+        };
+      }
+
       const nowIso = new Date().toISOString();
       const historyEntry = {
         stage: nextStage,
@@ -435,6 +449,112 @@ export function SampleProvider({ children }) {
     [user, persistSamples]
   );
 
+  const verifyTestResult = useCallback(
+    (sampleId, { action, reason = '' } = {}, reviewerUser) => {
+      const activeReviewer = reviewerUser || user;
+      const currentSamples = samplesRef.current;
+      const targetIndex = currentSamples.findIndex(
+        (s) => s.sampleId === sampleId
+      );
+
+      if (targetIndex === -1) {
+        return { success: false, error: 'Sample Not Found' };
+      }
+
+      if (!isAuthorizedReviewer(activeReviewer)) {
+        return {
+          success: false,
+          error: 'Only authorised laboratory reviewers can verify test results.',
+        };
+      }
+
+      const currentSample = currentSamples[targetIndex];
+      if (!currentSample.testResult) {
+        return {
+          success: false,
+          error: 'No test results have been entered for this sample yet.',
+        };
+      }
+
+      const isApprove = action === 'approve';
+      const trimmedReason = String(reason || '').trim();
+
+      if (!isApprove && !trimmedReason) {
+        return {
+          success: false,
+          error: 'A reason is required when returning a result for correction.',
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const reviewerName =
+        activeReviewer?.name || activeReviewer?.email || 'Lab Reviewer';
+      const reviewerRole = activeReviewer?.role || 'Reviewer';
+      const verificationStatus = isApprove
+        ? RESULT_VERIFICATION_STATUSES.VERIFIED
+        : RESULT_VERIFICATION_STATUSES.RETURNED;
+
+      const updatedTestResult = {
+        ...currentSample.testResult,
+        verificationStatus,
+        reviewerId: activeReviewer?.id || 'system',
+        reviewerName,
+        reviewerRole,
+        reviewerEmail: activeReviewer?.email || '',
+        verifiedAt: nowIso,
+        correctionReason: isApprove ? '' : trimmedReason,
+      };
+
+      const existingHistory = Array.isArray(currentSample.stageHistory)
+        ? currentSample.stageHistory
+        : [];
+
+      const shouldAdvanceToVerified =
+        isApprove &&
+        canTransitionStage(currentSample.currentStage, SAMPLE_STAGES.VERIFIED);
+
+      const nextStage = shouldAdvanceToVerified
+        ? SAMPLE_STAGES.VERIFIED
+        : currentSample.currentStage;
+
+      const historyEntry = {
+        stage: nextStage,
+        previousStage: currentSample.currentStage,
+        timestamp: nowIso,
+        staffName: reviewerName,
+        staffRole: reviewerRole,
+        note: isApprove
+          ? 'Result approved and verified — eligible for patient report delivery.'
+          : `Result returned for correction: ${trimmedReason}`,
+      };
+
+      const updatedSample = {
+        ...currentSample,
+        currentStage: nextStage,
+        sampleStatus: shouldAdvanceToVerified
+          ? getStatusForStage(SAMPLE_STAGES.VERIFIED)
+          : currentSample.sampleStatus,
+        testResult: updatedTestResult,
+        resultStatus: verificationStatus,
+        reportDeliveryEligible: isApprove,
+        stageHistory: [...existingHistory, historyEntry],
+      };
+
+      const nextSamples = currentSamples.map((item, idx) =>
+        idx === targetIndex ? updatedSample : item
+      );
+      persistSamples(nextSamples);
+
+      return {
+        success: true,
+        sample: updatedSample,
+        testResult: updatedTestResult,
+        entry: historyEntry,
+      };
+    },
+    [user, persistSamples]
+  );
+
   const value = useMemo(
     () => ({
       samples,
@@ -445,6 +565,7 @@ export function SampleProvider({ children }) {
       updateSample,
       updateSampleStage,
       saveTestResult,
+      verifyTestResult,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,
@@ -459,6 +580,7 @@ export function SampleProvider({ children }) {
       updateSample,
       updateSampleStage,
       saveTestResult,
+      verifyTestResult,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,

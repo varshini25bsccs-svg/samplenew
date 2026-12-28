@@ -50,6 +50,21 @@ export const AUTHORIZED_STAGE_ROLES = [
   'admin',
 ];
 
+export const AUTHORIZED_REVIEWER_ROLES = [
+  'pathologist',
+  'admin',
+  'reviewer',
+  'supervisor',
+  'lab manager',
+  'lab technician',
+];
+
+export const RESULT_VERIFICATION_STATUSES = {
+  PENDING: 'Pending Verification',
+  VERIFIED: 'Verified',
+  RETURNED: 'Returned for Correction',
+};
+
 export const SAMPLE_PRIORITIES = {
   ROUTINE: 'Routine',
   URGENT: 'Urgent',
@@ -87,6 +102,25 @@ export function isAuthorizedToUpdateStage(user) {
   const normalizedRole = String(user.role).trim().toLowerCase();
   return AUTHORIZED_STAGE_ROLES.some((allowed) =>
     normalizedRole.includes(allowed)
+  );
+}
+
+export function isAuthorizedReviewer(user) {
+  if (!user || !user.role) {
+    return false;
+  }
+
+  const normalizedRole = String(user.role).trim().toLowerCase();
+  return AUTHORIZED_REVIEWER_ROLES.some((allowed) =>
+    normalizedRole.includes(allowed)
+  );
+}
+
+export function isEligibleForReportDelivery(sample) {
+  return Boolean(
+    sample?.testResult &&
+      sample.testResult.verificationStatus ===
+        RESULT_VERIFICATION_STATUSES.VERIFIED
   );
 }
 
@@ -246,6 +280,8 @@ export default {
   SAMPLE_STAGE_LIST,
   ALLOWED_STAGE_TRANSITIONS,
   AUTHORIZED_STAGE_ROLES,
+  AUTHORIZED_REVIEWER_ROLES,
+  RESULT_VERIFICATION_STATUSES,
   SAMPLE_PRIORITIES,
   SAMPLE_STATUSES,
   SAMPLE_PRIORITY_LIST,
@@ -254,6 +290,8 @@ export default {
   getNextAllowedStages,
   canTransitionStage,
   isAuthorizedToUpdateStage,
+  isAuthorizedReviewer,
+  isEligibleForReportDelivery,
   getStatusForStage,
   buildInitialStageHistory,
   createSample,

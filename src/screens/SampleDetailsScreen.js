@@ -16,7 +16,10 @@ import { useSamples } from '../context/SampleContext';
 import {
   canTransitionStage,
   getNextAllowedStages,
+  isAuthorizedReviewer,
   isAuthorizedToUpdateStage,
+  isEligibleForReportDelivery,
+  RESULT_VERIFICATION_STATUSES,
   SAMPLE_STAGE_LIST,
 } from '../models/sample';
 import theme, {
@@ -443,10 +446,30 @@ export default function SampleDetailsScreen({ navigation, route }) {
           <View style={styles.sectionHeaderRow}>
             <Text style={styles.sectionOverlineNoMargin}>TEST RESULTS</Text>
             {sample.testResult ? (
-              <View style={styles.resultPendingPill}>
-                <Text style={styles.resultPendingText}>
+              <View
+                style={[
+                  styles.resultPendingPill,
+                  sample.testResult.verificationStatus ===
+                    RESULT_VERIFICATION_STATUSES.VERIFIED &&
+                    styles.resultVerifiedPill,
+                  sample.testResult.verificationStatus ===
+                    RESULT_VERIFICATION_STATUSES.RETURNED &&
+                    styles.resultReturnedPill,
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.resultPendingText,
+                    sample.testResult.verificationStatus ===
+                      RESULT_VERIFICATION_STATUSES.VERIFIED &&
+                      styles.resultVerifiedText,
+                    sample.testResult.verificationStatus ===
+                      RESULT_VERIFICATION_STATUSES.RETURNED &&
+                      styles.resultReturnedText,
+                  ]}
+                >
                   {sample.testResult.verificationStatus ||
-                    'Pending Verification'}
+                    RESULT_VERIFICATION_STATUSES.PENDING}
                 </Text>
               </View>
             ) : null}
@@ -474,6 +497,32 @@ export default function SampleDetailsScreen({ navigation, route }) {
                 label="Entered At"
                 value={formatDateTime(sample.testResult.enteredAt)}
               />
+              {sample.testResult.reviewerName ? (
+                <DetailRow
+                  label="Reviewer"
+                  value={`${sample.testResult.reviewerName} (${formatDateTime(
+                    sample.testResult.verifiedAt
+                  )})`}
+                />
+              ) : null}
+              <DetailRow
+                label="Report Eligibility"
+                value={
+                  isEligibleForReportDelivery(sample)
+                    ? 'Eligible for Delivery'
+                    : 'Verification Required'
+                }
+              />
+              {sample.testResult.correctionReason ? (
+                <View style={styles.notesBlock}>
+                  <Text style={[styles.detailLabel, { color: colors.dangerDark }]}>
+                    Correction Reason
+                  </Text>
+                  <Text style={[styles.notesText, { color: colors.dangerDark }]}>
+                    {sample.testResult.correctionReason}
+                  </Text>
+                </View>
+              ) : null}
               {sample.testResult.remarks ? (
                 <View style={styles.notesBlock}>
                   <Text style={styles.detailLabel}>Technician Remarks</Text>
@@ -502,6 +551,20 @@ export default function SampleDetailsScreen({ navigation, route }) {
                 })
               }
               style={styles.resultActionButton}
+            />
+          ) : null}
+
+          {sample.testResult && isAuthorizedReviewer(user) ? (
+            <AppButton
+              title="Verify / Review Results"
+              variant="outline"
+              onPress={() =>
+                navigation?.navigate('ResultVerification', {
+                  sampleId: sample.sampleId,
+                  sample,
+                })
+              }
+              style={styles.resultVerifyButton}
             />
           ) : null}
         </View>
@@ -893,16 +956,33 @@ const styles = StyleSheet.create({
     paddingHorizontal: spacing.sm + 2,
     paddingVertical: 2,
   },
+  resultVerifiedPill: {
+    backgroundColor: colors.successSoft,
+    borderColor: colors.successBorder,
+  },
+  resultReturnedPill: {
+    backgroundColor: colors.dangerSoft,
+    borderColor: colors.dangerBorder,
+  },
   resultPendingText: {
     fontSize: fontSizes.xxs,
     fontWeight: fontWeights.bold,
     color: colors.warningDark,
+  },
+  resultVerifiedText: {
+    color: colors.successDark,
+  },
+  resultReturnedText: {
+    color: colors.dangerDark,
   },
   resultSummaryBox: {
     marginBottom: spacing.sm,
   },
   resultActionButton: {
     marginTop: spacing.md,
+  },
+  resultVerifyButton: {
+    marginTop: spacing.sm,
   },
   detailRow: {
     flexDirection: 'row',
