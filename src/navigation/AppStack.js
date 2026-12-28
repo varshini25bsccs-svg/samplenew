@@ -3,6 +3,7 @@ import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import AddSampleScreen from '../screens/AddSampleScreen';
 import BarcodeScannerScreen from '../screens/BarcodeScannerScreen';
 import DashboardScreen from '../screens/DashboardScreen';
+import ResultEntryScreen from '../screens/ResultEntryScreen';
 import SampleDetailsScreen from '../screens/SampleDetailsScreen';
 import SamplesListScreen from '../screens/SamplesListScreen';
 import SamplesScreen from '../screens/SamplesScreen';
@@ -63,6 +64,12 @@ export default function AppStack({ user, onLogout }) {
         options={({ route }) => ({
           title: route.params?.sampleId || 'Sample Details',
         })}
+      />
+
+      <Stack.Screen
+        name="ResultEntry"
+        component={ResultEntryScreen}
+        options={{ title: 'Test Result Entry' }}
       />
 
       <Stack.Screen

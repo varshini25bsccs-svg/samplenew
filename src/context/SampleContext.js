@@ -352,6 +352,89 @@ export function SampleProvider({ children }) {
     [samples]
   );
 
+  const saveTestResult = useCallback(
+    (sampleId, resultPayload = {}, staffUser) => {
+      const activeStaff = staffUser || user;
+      const currentSamples = samplesRef.current;
+      const targetIndex = currentSamples.findIndex(
+        (s) => s.sampleId === sampleId
+      );
+
+      if (targetIndex === -1) {
+        return { success: false, error: 'Sample Not Found' };
+      }
+
+      if (!isAuthorizedToUpdateStage(activeStaff)) {
+        return {
+          success: false,
+          error: 'Only authorised laboratory technicians can enter test results.',
+        };
+      }
+
+      const testName = String(resultPayload.testName || '').trim();
+      const resultValue = String(resultPayload.resultValue || '').trim();
+      const measurementUnit = String(resultPayload.measurementUnit || '').trim();
+      const referenceRange = String(resultPayload.referenceRange || '').trim();
+      const remarks = String(resultPayload.remarks || '').trim();
+
+      if (!testName || !resultValue || !measurementUnit || !referenceRange) {
+        return {
+          success: false,
+          error: 'Please complete all required test result fields.',
+        };
+      }
+
+      const nowIso = new Date().toISOString();
+      const operatorName =
+        activeStaff?.name || activeStaff?.email || 'Lab Technician';
+      const operatorRole = activeStaff?.role || 'Lab Technician';
+
+      const testResult = {
+        testName,
+        resultValue,
+        measurementUnit,
+        referenceRange,
+        remarks,
+        operatorId: activeStaff?.id || 'system',
+        operatorName,
+        operatorRole,
+        operatorEmail: activeStaff?.email || '',
+        verificationStatus: 'Pending Verification',
+        enteredAt: nowIso,
+      };
+
+      const currentSample = currentSamples[targetIndex];
+      const existingHistory = Array.isArray(currentSample.stageHistory)
+        ? currentSample.stageHistory
+        : [];
+
+      const updatedSample = {
+        ...currentSample,
+        testResult,
+        resultStatus: 'Pending Verification',
+        stageHistory: [
+          ...existingHistory,
+          {
+            stage: currentSample.currentStage,
+            previousStage: currentSample.currentStage,
+            timestamp: nowIso,
+            staffName: operatorName,
+            staffRole: operatorRole,
+            note: `Test result entered for ${testName} (${resultValue} ${measurementUnit}) — Pending Verification.`,
+          },
+        ],
+      };
+
+      const nextSamples = currentSamples.map((item, idx) =>
+        idx === targetIndex ? updatedSample : item
+      );
+      persistSamples(nextSamples);
+
+      return { success: true, sample: updatedSample, testResult };
+    },
+    [user, persistSamples]
+  );
+
   const value = useMemo(
     () => ({
       samples,
@@ -361,6 +444,7 @@ export function SampleProvider({ children }) {
       addSample,
       updateSample,
       updateSampleStage,
+      saveTestResult,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,
@@ -374,6 +458,7 @@ export function SampleProvider({ children }) {
       addSample,
       updateSample,
       updateSampleStage,
+      saveTestResult,
       getSampleById,
       getSampleByBarcodeOrId,
       searchSamples,

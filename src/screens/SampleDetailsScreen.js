@@ -93,7 +93,7 @@ function DetailRow({ label, value, monospace = false }) {
   );
 }
 
-export default function SampleDetailsScreen({ route }) {
+export default function SampleDetailsScreen({ navigation, route }) {
   const { user } = useAuth();
   const { getSampleById, updateSampleStage } = useSamples();
 
@@ -436,6 +436,74 @@ export default function SampleDetailsScreen({ route }) {
               </View>
             ))
           )}
+        </View>
+
+        {/* Test Results Card */}
+        <View style={[theme.commonStyles.card, styles.sectionCard]}>
+          <View style={styles.sectionHeaderRow}>
+            <Text style={styles.sectionOverlineNoMargin}>TEST RESULTS</Text>
+            {sample.testResult ? (
+              <View style={styles.resultPendingPill}>
+                <Text style={styles.resultPendingText}>
+                  {sample.testResult.verificationStatus ||
+                    'Pending Verification'}
+                </Text>
+              </View>
+            ) : null}
+          </View>
+
+          {sample.testResult ? (
+            <View style={styles.resultSummaryBox}>
+              <DetailRow
+                label="Test Name"
+                value={sample.testResult.testName}
+              />
+              <DetailRow
+                label="Result Value"
+                value={`${sample.testResult.resultValue} ${sample.testResult.measurementUnit}`}
+              />
+              <DetailRow
+                label="Reference Range"
+                value={sample.testResult.referenceRange}
+              />
+              <DetailRow
+                label="Operator"
+                value={`${sample.testResult.operatorName} (${sample.testResult.operatorRole})`}
+              />
+              <DetailRow
+                label="Entered At"
+                value={formatDateTime(sample.testResult.enteredAt)}
+              />
+              {sample.testResult.remarks ? (
+                <View style={styles.notesBlock}>
+                  <Text style={styles.detailLabel}>Technician Remarks</Text>
+                  <Text style={styles.notesText}>
+                    {sample.testResult.remarks}
+                  </Text>
+                </View>
+              ) : null}
+            </View>
+          ) : (
+            <Text style={styles.emptyHistoryText}>
+              No diagnostic test results entered for this specimen yet.
+            </Text>
+          )}
+
+          {authorized ? (
+            <AppButton
+              title={
+                sample.testResult ? 'Update Test Results' : 'Enter Test Results'
+              }
+              variant="secondary"
+              onPress={() =>
+                navigation?.navigate('ResultEntry', {
+                  sampleId: sample.sampleId,
+                  sample,
+                })
+              }
+              style={styles.resultActionButton}
+            />
+          ) : null}
         </View>
 
         {/* Specimen Details Card */}
@@ -816,6 +884,25 @@ const styles = StyleSheet.create({
   emptyHistoryText: {
     ...typography.bodySmall,
     color: colors.mutedText,
+  },
+  resultPendingPill: {
+    backgroundColor: colors.warningSoft,
+    borderColor: colors.warningBorder,
+    borderWidth: borders.thin,
+    borderRadius: borderRadius.pill,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 2,
+  },
+  resultPendingText: {
+    fontSize: fontSizes.xxs,
+    fontWeight: fontWeights.bold,
+    color: colors.warningDark,
+  },
+  resultSummaryBox: {
+    marginBottom: spacing.sm,
+  },
+  resultActionButton: {
+    marginTop: spacing.md,
   },
   detailRow: {
     flexDirection: 'row',
