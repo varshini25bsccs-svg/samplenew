@@ -7,9 +7,9 @@
 # Diagnostic labs track every sample through barcode scans at each stage. Delay alerts and secure delivery of verified reports to patients improve reliability.
 
 ## Student Details
-- **Name:** `[Enter your Name]`
-- **Class:** `[Enter your Class]`
-- **Register Number:** `[Enter your Register Number]`
+- **Name:** `[VARSHINI S]`
+- **Class:** `[II CS -B ]`
+- **Register Number:** `[2522K1800]`
 
 ## Features Used
 - **Custom Medical Laboratory Theme (`src/theme/theme.js`):** Clean clinical colour palette, spacing, border radius, typography, shadows, and reusable style tokens.
